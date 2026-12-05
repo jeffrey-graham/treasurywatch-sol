@@ -92,21 +92,22 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
   }
 
   const compact = Boolean(options.compact);
-  const rows = compact ? tracked.slice(0, 12) : tracked;
+  const rows = tracked;
   const weightedAvg = safeNum(options.weightedAvgCost, 184.21);
 
   const W = 920;
-  const rowH = compact ? 27 : 30;
-  const padTop = 58;
-  const padBottom = 46;
+  const rowH = compact ? 24 : 30;
+  const padTop = 62;
+  const padBottom = 64;
   const H = padTop + rows.length * rowH + padBottom;
 
   const leftLabelW = 248;
   const rightLabelW = 148;
   const plotX = leftLabelW;
   const plotW = W - leftLabelW - rightLabelW;
-  const maxCost = Math.max(...rows.map((r) => safeNum(r.avg_cost_per_sol, 0)), weightedAvg, price, 240);
-  const axisMax = Math.max(260, Math.ceil((maxCost + 15) / 50) * 50);
+  // Stable axisMax (independent of slider price <= $300) prevents axis jumps while dragging
+  const maxCost = Math.max(...rows.map((r) => safeNum(r.avg_cost_per_sol, 0)), weightedAvg, 240);
+  const axisMax = Math.max(300, Math.ceil((Math.max(maxCost, price > 300 ? price : 0) + 15) / 50) * 50);
   const xFor = (p) => plotX + clamp(p / axisMax, 0, 1) * plotW;
 
   const svg = el("svg", {
@@ -159,9 +160,22 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
       el("text", { x: item.x + 17, y: legendY, fill: PALETTE.inkSecondary, "font-size": 11.5, "font-weight": 500 }, item.label)
     );
   }
-  svg.appendChild(
-    el("text", { x: W - 12, y: legendY, "text-anchor": "end", fill: PALETTE.inkMuted, "font-size": 11, "font-style": "italic" }, "Drag vertical SOL line ⇄ or click any row")
-  );
+
+  const canDrag = typeof options.onPriceDrag === "function";
+  const canSelect = typeof options.onSelectCompany === "function";
+  const hintText =
+    canDrag && canSelect
+      ? "Drag vertical SOL line ⇄ or click any row"
+      : canDrag
+        ? "Drag vertical SOL line ⇄"
+        : canSelect
+          ? "Click any row to inspect filings"
+          : "";
+  if (hintText) {
+    svg.appendChild(
+      el("text", { x: W - 12, y: legendY, "text-anchor": "end", fill: PALETTE.inkMuted, "font-size": 11, "font-style": "italic" }, hintText)
+    );
+  }
 
   // Alternating row background stripes first (behind gridlines & reference lines)
   rows.forEach((_, idx) => {
@@ -197,7 +211,7 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
         "text",
         {
           x: gx.toFixed(1),
-          y: H - padBottom + 24,
+          y: H - padBottom + 20,
           "text-anchor": "middle",
           fill: PALETTE.inkMuted,
           "font-size": 11,
@@ -233,7 +247,10 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
     const barEndX = xFor(avgCost);
     const barW = Math.max(3, barEndX - plotX);
 
-    const rowGroup = el("g", { class: "tw-ladder-row", tabindex: "0", role: "button" });
+    const rowAttrs = canSelect
+      ? { class: "tw-ladder-row", tabindex: "0", role: "button" }
+      : { class: "tw-ladder-row" };
+    const rowGroup = el("g", rowAttrs);
     const tip = `${c.name} (${c.symbol}) — ${formatSolCompact(c.holdings_sol)} | Avg Cost ${formatUsdPrice(avgCost)} (${c.basis_mode}) | PnL ${formatPct(c.unrealized_pnl_pct)} (${formatUsdCompact(c.unrealized_pnl_usd, { signed: true })})`;
     addTooltip(rowGroup, tip);
 
@@ -255,9 +272,9 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
         "text",
         {
           x: 14,
-          y: y + rowH * 0.64,
+          y: y + rowH * 0.65,
           fill: PALETTE.ink,
-          "font-size": 11.5,
+          "font-size": compact ? 11 : 11.5,
           "font-weight": 700,
           class: "tw-mono",
         },
@@ -269,16 +286,16 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
         "text",
         {
           x: 84,
-          y: y + rowH * 0.64,
+          y: y + rowH * 0.65,
           fill: PALETTE.inkSecondary,
-          "font-size": 11.5,
+          "font-size": compact ? 11 : 11.5,
         },
         truncateText(c.name, 20)
       )
     );
 
     // Bar track
-    const barH = compact ? 14 : 16;
+    const barH = compact ? 13 : 16;
     const barY = y + (rowH - barH) / 2;
     rowGroup.appendChild(
       el("rect", {
@@ -337,10 +354,10 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
         "text",
         {
           x: W - 14,
-          y: y + rowH * 0.64,
+          y: y + rowH * 0.65,
           "text-anchor": "end",
           fill: isUnderwater ? PALETTE.crimson : PALETTE.emerald,
-          "font-size": 11.5,
+          "font-size": compact ? 11 : 11.5,
           "font-weight": 600,
           class: "tw-tabular",
         },
@@ -348,7 +365,7 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
       )
     );
 
-    if (typeof options.onSelectCompany === "function") {
+    if (canSelect) {
       rowGroup.style.cursor = "pointer";
       rowGroup.addEventListener("click", () => options.onSelectCompany(c.symbol));
       rowGroup.addEventListener("keydown", (ev) => {
@@ -362,30 +379,46 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
     svg.appendChild(rowGroup);
   });
 
-  // Corporate weighted average vertical reference line (rendered cleanly on top of rows)
+  // Corporate weighted average vertical reference line (bottom badge avoids any overlap with top SOL pill)
   if (weightedAvg > 0 && weightedAvg <= axisMax) {
     const wx = xFor(weightedAvg);
+    const wBadgeW = 92;
+    const wBadgeX = clamp(wx - wBadgeW / 2, plotX, plotX + plotW - wBadgeW);
+    const wBadgeY = H - padBottom + 25;
     svg.appendChild(
       el("line", {
         x1: wx.toFixed(1),
-        y1: padTop - 10,
+        y1: padTop - 8,
         x2: wx.toFixed(1),
-        y2: H - padBottom + 6,
+        y2: wBadgeY,
         stroke: PALETTE.amber,
         "stroke-width": 1.6,
         "stroke-dasharray": "4,3",
       })
     );
     svg.appendChild(
+      el("rect", {
+        x: wBadgeX.toFixed(1),
+        y: wBadgeY,
+        width: wBadgeW,
+        height: 18,
+        rx: 3,
+        fill: PALETTE.amberSoft,
+        stroke: PALETTE.amber,
+        "stroke-width": 1,
+      })
+    );
+    svg.appendChild(
       el(
         "text",
         {
-          x: Math.min(wx + 5, W - rightLabelW - 4),
-          y: padTop - 14,
+          x: (wBadgeX + wBadgeW / 2).toFixed(1),
+          y: wBadgeY + 12.5,
+          "text-anchor": "middle",
           fill: PALETTE.amber,
           "font-size": 10.5,
           "font-weight": 700,
-          class: "tw-tabular",
+          class: "tw-tabular tw-wtd-avg-label",
         },
         `Wtd Avg ${formatUsdPrice(weightedAvg, 0)}`
       )
@@ -398,7 +431,7 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
   refGroup.appendChild(
     el("line", {
       x1: spotX.toFixed(1),
-      y1: padTop - 16,
+      y1: padTop - 12,
       x2: spotX.toFixed(1),
       y2: H - padBottom + 8,
       stroke: PALETTE.ink,
@@ -410,9 +443,9 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
   // Wide invisible drag hit target
   const hitRect = el("rect", {
     x: (spotX - 18).toFixed(1),
-    y: padTop - 26,
+    y: padTop - 34,
     width: 36,
-    height: H - padTop - padBottom + 36,
+    height: H - padTop - padBottom + 44,
     fill: "transparent",
     class: "tw-drag-hit",
   });
@@ -423,7 +456,7 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
   refGroup.appendChild(
     el("rect", {
       x: pillX.toFixed(1),
-      y: padTop - 32,
+      y: padTop - 34,
       width: pillW,
       height: 21,
       rx: 3,
@@ -435,12 +468,12 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
       "text",
       {
         x: (pillX + pillW / 2).toFixed(1),
-        y: padTop - 18,
+        y: padTop - 20,
         "text-anchor": "middle",
         fill: PALETTE.paper,
         "font-size": 11,
         "font-weight": 700,
-        class: "tw-tabular",
+        class: "tw-tabular tw-spot-pill-label",
       },
       `SOL ${formatUsdPrice(price)} ⇄`
     )
@@ -448,33 +481,45 @@ export function renderBreakevenLadderSvg(container, evalCompanies, solPriceUsd, 
 
   svg.appendChild(refGroup);
 
-  // Interactive pointer drag on the vertical reference line / plot area
-  if (typeof options.onPriceDrag === "function") {
-    let dragging = false;
+  // Interactive pointer drag — measures live SVG inside persistent container (survives re-renders!)
+  if (canDrag) {
+    refGroup.style.cursor = "ew-resize";
+    refGroup.style.touchAction = "none";
+
     const priceFromClientX = (clientX) => {
-      const rect = svg.getBoundingClientRect();
-      if (!rect.width) return price;
+      const liveSvg =
+        (container.isConnected ? container.querySelector("svg.tw-ladder-svg") : null) ||
+        document.querySelector("svg.tw-ladder-svg") ||
+        svg;
+      const rect = liveSvg.getBoundingClientRect();
+      if (!rect.width) return null;
       const svgX = ((clientX - rect.left) / rect.width) * W;
       const ratio = clamp((svgX - plotX) / plotW, 0, 1);
       return Math.round(clamp(ratio * axisMax, 20, 300));
     };
 
-    const onMove = (ev) => {
-      if (!dragging) return;
-      ev.preventDefault();
-      options.onPriceDrag(priceFromClientX(ev.clientX));
-    };
-    const onUp = () => {
-      dragging = false;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    refGroup.style.cursor = "ew-resize";
     refGroup.addEventListener("pointerdown", (ev) => {
-      dragging = true;
       ev.preventDefault();
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      let lastEmitted = Math.round(price);
+
+      const onMove = (moveEv) => {
+        moveEv.preventDefault();
+        const nextPrice = priceFromClientX(moveEv.clientX);
+        if (nextPrice !== null && nextPrice !== lastEmitted) {
+          lastEmitted = nextPrice;
+          options.onPriceDrag(nextPrice);
+        }
+      };
+
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+      };
+
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
     });
   }
 
@@ -568,12 +613,15 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
     "aria-label": `Corporate SOL purchases overlaid on CoinGecko SOL price trajectory (${visibleTxs.length} filings)`,
   });
 
+  const weightedAvgCost = safeNum(options.weightedAvgCost, 184.21);
+  const scenarioColor = solPriceUsd >= weightedAvgCost ? PALETTE.emerald : PALETTE.crimson;
+
   // Top Legend
   const legendItems = [
     { x: padL, type: "circle", fill: PALETTE.amber, label: "Corporate Buy (bubble ∝ SOL)" },
     { x: padL + 225, type: "circle", fill: PALETTE.crimson, label: "Corporate Sell / Exit" },
     { x: padL + 388, type: "line", stroke: PALETTE.ink, label: "CoinGecko Daily SOL Price" },
-    { x: padL + 575, type: "dash", stroke: PALETTE.crimson, label: `Scenario SOL ${formatUsdPrice(solPriceUsd)}` },
+    { x: padL + 575, type: "dash", stroke: scenarioColor, label: `Scenario SOL ${formatUsdPrice(solPriceUsd)}` },
   ];
   for (const item of legendItems) {
     if (item.type === "circle") {
@@ -601,6 +649,9 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
     const q3Start = Date.UTC(2025, 6, 1);
     const q3End = Date.UTC(2025, 9, 1);
     if (q3End > minTs && q3Start < maxTs) {
+      const q3BoughtSol = visibleTxs
+        .filter((t) => t.is_buy && t.date_ms >= q3Start && t.date_ms < q3End)
+        .reduce((s, t) => s + t.abs_sol, 0);
       const bx1 = xForTs(Math.max(q3Start, minTs));
       const bx2 = xForTs(Math.min(q3End, maxTs));
       svg.appendChild(
@@ -637,7 +688,7 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
             fill: PALETTE.amber,
             "font-size": 10,
           },
-          "15.1M SOL bought"
+          `${formatSolCompact(q3BoughtSol)} bought`
         )
       );
     }
@@ -763,45 +814,6 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
     );
   }
 
-  // Horizontal scenario SOL price reference line
-  const sy = yForPrice(solPriceUsd);
-  svg.appendChild(
-    el("line", {
-      x1: padL,
-      y1: sy.toFixed(1),
-      x2: W - padR,
-      y2: sy.toFixed(1),
-      stroke: PALETTE.crimson,
-      "stroke-width": 1.7,
-      "stroke-dasharray": "6,4",
-    })
-  );
-  svg.appendChild(
-    el("rect", {
-      x: W - padR - 118,
-      y: clamp(sy - 22, padT + 2, padT + plotH - 22).toFixed(1),
-      width: 116,
-      height: 19,
-      rx: 2,
-      fill: PALETTE.crimson,
-    })
-  );
-  svg.appendChild(
-    el(
-      "text",
-      {
-        x: W - padR - 60,
-        y: clamp(sy - 9, padT + 15, padT + plotH - 9).toFixed(1),
-        "text-anchor": "middle",
-        fill: "#FFFFFF",
-        "font-size": 10.5,
-        "font-weight": 700,
-        class: "tw-tabular",
-      },
-      `Scenario ${formatUsdPrice(solPriceUsd)}`
-    )
-  );
-
   // Plot all dated corporate transactions as sized bubbles (largest first underneath smaller ones)
   const maxAbsSol = Math.max(...visibleTxs.map((t) => t.abs_sol), 1);
   const drawOrder = [...visibleTxs].sort((a, b) => b.abs_sol - a.abs_sol);
@@ -827,7 +839,50 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
     svg.appendChild(bubble);
   }
 
-  // Editorial annotation for SKYA.US 2.08M SOL capitulation exit if visible
+  // Horizontal scenario SOL price reference line + badge placed in open whitespace
+  const sy = yForPrice(solPriceUsd);
+  const badgeW = 116;
+  const placeBadgeLeft = windowMode === "all" && solPriceUsd < 135;
+  const badgeX = placeBadgeLeft ? padL + 8 : W - padR - badgeW - 2;
+  const badgeY = clamp(sy - 22, padT + 4, padT + plotH - 22);
+  svg.appendChild(
+    el("line", {
+      x1: padL,
+      y1: sy.toFixed(1),
+      x2: W - padR,
+      y2: sy.toFixed(1),
+      stroke: scenarioColor,
+      "stroke-width": 1.7,
+      "stroke-dasharray": "6,4",
+    })
+  );
+  svg.appendChild(
+    el("rect", {
+      x: badgeX.toFixed(1),
+      y: badgeY.toFixed(1),
+      width: badgeW,
+      height: 19,
+      rx: 2,
+      fill: scenarioColor,
+    })
+  );
+  svg.appendChild(
+    el(
+      "text",
+      {
+        x: (badgeX + badgeW / 2).toFixed(1),
+        y: (badgeY + 13).toFixed(1),
+        "text-anchor": "middle",
+        fill: "#FFFFFF",
+        "font-size": 10.5,
+        "font-weight": 700,
+        class: "tw-tabular",
+      },
+      `Scenario ${formatUsdPrice(solPriceUsd)}`
+    )
+  );
+
+  // Editorial annotation for SKYA.US capitulation exit if visible (derived dynamically)
   const skyaExit = visibleTxs.find((t) => t.symbol === "SKYA.US" && !t.is_buy && t.abs_sol > 1e6);
   if (skyaExit) {
     const ex = xForTs(skyaExit.date_ms);
@@ -854,7 +909,7 @@ export function renderAccumulationVsPriceSvg(container, solPriceSeries180d, comp
           "font-size": 10.5,
           "font-weight": 700,
         },
-        "SKYA full exit (-2.08M SOL @ $104)"
+        `SKYA full exit (-${formatSolCompact(skyaExit.abs_sol)} @ ${formatUsdPrice(skyaExit.price, 0)})`
       )
     );
   }
@@ -898,37 +953,18 @@ export function renderMnavAndCrossAssetSvg(container, evalCompanies, benchmarks,
   const aggMnav = ppVal > 0 ? ppMcap / ppVal : null;
 
   const activeTracked = list.filter((c) => c && c.is_active !== false && c.has_basis);
+  const solTotHoldings = activeTracked.reduce((s, c) => s + safeNum(c.holdings_sol, 0), 0);
   const solTotVal = activeTracked.reduce((s, c) => s + safeNum(c.value_at_price_usd, 0), 0);
   const solTotCost = activeTracked.reduce((s, c) => s + safeNum(c.cost_basis_usd, 0), 0);
+  const solWeightedAvg = solTotHoldings > 0 ? solTotCost / solTotHoldings : 184.21;
   const solAggPnlPct = solTotCost > 0 ? (solTotVal / solTotCost - 1) * 100 : -69.66;
   const solUwCount = activeTracked.filter((c) => c.is_underwater).length;
+  const solCircDomPct = safeNum(options.corporateSharePct, 3.17);
 
   const ethBench = benchmarks?.ethereum || {};
   const btcBench = benchmarks?.bitcoin || {};
   const ethPnlPct = safeNum(ethBench.disclosed_aggregate_pnl_pct, -49.9);
   const btcPnlPct = safeNum(btcBench.disclosed_aggregate_pnl_pct, -42.06);
-
-  const W = 920;
-  const H = 356;
-  const svg = el("svg", {
-    viewBox: `0 0 ${W} ${H}`,
-    class: "tw-svg tw-mnav-svg",
-    role: "img",
-    "aria-label": "Pure-play Solana DAT mNAV discount vs 1.00x parity and cross-asset SOL ETH BTC corporate treasury drawdown",
-  });
-
-  // Panel dividers
-  const leftW = 505;
-  const rightX = 532;
-  const rightW = W - rightX - 8;
-
-  // === LEFT PANEL: Pure-Play US DAT mNAV ===
-  svg.appendChild(
-    el("text", { x: 10, y: 22, fill: PALETTE.ink, "font-family": "Georgia, serif", "font-size": 15, "font-weight": 700 }, "A. Pure-Play US DAT Implied mNAV vs 1.00× Parity")
-  );
-  svg.appendChild(
-    el("text", { x: 10, y: 39, fill: PALETTE.inkMuted, "font-size": 11 }, "Equity Market Cap ÷ SOL Treasury Value · Below 1.00× = equity trades at a discount to raw SOL")
-  );
 
   const mnavRows = [
     ...purePlays.map((c) => ({
@@ -951,12 +987,34 @@ export function renderMnavAndCrossAssetSvg(container, evalCompanies, benchmarks,
       : []),
   ];
 
+  const mTop = 58;
+  const mRowH = 31;
+  const W = 920;
+  const H = Math.max(356, mTop + mnavRows.length * mRowH + 46);
+  const svg = el("svg", {
+    viewBox: `0 0 ${W} ${H}`,
+    class: "tw-svg tw-mnav-svg",
+    role: "img",
+    "aria-label": "Pure-play Solana DAT mNAV discount vs 1.00x parity and cross-asset SOL ETH BTC corporate treasury drawdown",
+  });
+
+  // Panel dividers
+  const leftW = 505;
+  const rightX = 532;
+  const rightW = W - rightX - 8;
+
+  // === LEFT PANEL: Pure-Play US DAT mNAV ===
+  svg.appendChild(
+    el("text", { x: 10, y: 22, fill: PALETTE.ink, "font-family": "Georgia, serif", "font-size": 15, "font-weight": 700 }, "A. Pure-Play US DAT Implied mNAV vs 1.00× Parity")
+  );
+  svg.appendChild(
+    el("text", { x: 10, y: 39, fill: PALETTE.inkMuted, "font-size": 11 }, "Equity Market Cap ÷ SOL Treasury Value · Below 1.00× = equity trades at a discount to raw SOL")
+  );
+
   const mMax = Math.max(1.25, Math.ceil((Math.max(...mnavRows.map((r) => r.mnav), 1.05) + 0.1) * 4) / 4);
   const mPlotX = 82;
   const mPlotW = leftW - mPlotX - 96;
   const xMnav = (v) => mPlotX + clamp(v / mMax, 0, 1) * mPlotW;
-  const mTop = 58;
-  const mRowH = 31;
 
   // Shaded discount zone (0 -> 1.00x)
   const parityX = xMnav(1.0);
@@ -1115,7 +1173,7 @@ export function renderMnavAndCrossAssetSvg(container, evalCompanies, benchmarks,
     {
       name: "Solana (SOL)",
       pnl: solAggPnlPct,
-      meta: `${solUwCount}/${activeTracked.length} underwater · 3.17% mCap dom`,
+      meta: `${solUwCount}/${activeTracked.length} underwater · ${solCircDomPct.toFixed(2)}% circ. share`,
       color: solAggPnlPct < 0 ? PALETTE.crimson : PALETTE.emerald,
     },
     {
@@ -1162,6 +1220,11 @@ export function renderMnavAndCrossAssetSvg(container, evalCompanies, benchmarks,
   svg.appendChild(
     el("text", { x: bPlotX, y: bTop + assets.length * bStep + 4, fill: PALETTE.inkMuted, "font-size": 10.5 }, `${minPnl}%`)
   );
+  if (hasPositive) {
+    svg.appendChild(
+      el("text", { x: (bPlotX + bPlotW).toFixed(1), y: bTop + assets.length * bStep + 4, "text-anchor": "end", fill: PALETTE.inkMuted, "font-size": 10.5 }, `+${maxPnl}%`)
+    );
+  }
 
   assets.forEach((a, idx) => {
     const y = bTop + idx * bStep;
@@ -1248,7 +1311,7 @@ export function renderMnavAndCrossAssetSvg(container, evalCompanies, benchmarks,
       "text",
       { x: rightX + 12, y: noteY + 34, fill: PALETTE.inkSecondary, "font-size": 10.5 },
       gapPts < 0
-        ? "Late-cycle 2025-Q3 buying clustered corporate SOL cost at $184."
+        ? `Late-cycle 2025-Q3 buying clustered corporate SOL cost at ${formatUsdPrice(solWeightedAvg, 0)}.`
         : "Higher SOL beta rapidly narrows the corporate treasury gap."
     )
   );

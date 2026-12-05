@@ -87,18 +87,18 @@
       </article>
       <article class="tw-card tw-kpi-card">
         <div class="tw-kpi-label">AGGREGATE UNREALIZED PNL</div>
-        <div id="kpi-pnl" class="tw-kpi-num tw-tabular tw-text-crimson">-$2.42B</div>
-        <div id="kpi-pnl-sub" class="tw-kpi-sub">-69.7% · 22 of 22 active underwater</div>
+        <div id="kpi-pnl" class="tw-kpi-num tw-tabular tw-text-crimson">-$2.41B</div>
+        <div id="kpi-pnl-sub" class="tw-kpi-sub">-69.6% · 22 of 22 active underwater</div>
       </article>
       <article class="tw-card tw-kpi-card">
         <div class="tw-kpi-label">PURE-PLAY US DAT mNAV</div>
         <div id="kpi-mnav" class="tw-kpi-num tw-tabular tw-text-amber">0.50×</div>
-        <div id="kpi-mnav-sub" class="tw-kpi-sub">$456.9M equity mCap / $915.8M SOL</div>
+        <div id="kpi-mnav-sub" class="tw-kpi-sub">$456.9M equity mCap / $916.6M SOL</div>
       </article>
       <article class="tw-card tw-kpi-card">
         <div class="tw-kpi-label">STAKING-ONLY BREAKEVEN</div>
         <div id="kpi-staking" class="tw-kpi-num tw-tabular">22.8 yrs</div>
-        <div id="kpi-staking-sub" class="tw-kpi-sub">At 5.36% APY · 1Y touch odds: 4.9%</div>
+        <div id="kpi-staking-sub" class="tw-kpi-sub">At 5.36% APY · 1Y touch odds: 6.3%</div>
       </article>
     </section>
 
@@ -106,14 +106,14 @@
     <section class="tw-insights-grid" aria-label="Key Editorial Findings">
       <article class="tw-insight-box">
         <div class="tw-insight-num">FINDING I · LATE-CYCLE CONCENTRATION</div>
-        <h2 class="tw-insight-title">77% of Corporate SOL Was Bought Above $150</h2>
+        <h2 id="insight-wave-title" class="tw-insight-title">77% of Corporate SOL Was Bought Above $150</h2>
         <p id="insight-wave-text" class="tw-insight-body">
           Loading accumulation statistics from 148 dated filings…
         </p>
       </article>
       <article class="tw-insight-box">
         <div class="tw-insight-num">FINDING II · THE EQUITY DOUBLE DISCOUNT</div>
-        <h2 class="tw-insight-title">Pure-Play DATs Price SOL at 50 Cents on the Dollar</h2>
+        <h2 id="insight-mnav-title" class="tw-insight-title">Pure-Play DATs Price SOL at 50 Cents on the Dollar</h2>
         <p id="insight-mnav-text" class="tw-insight-body">
           Loading pure-play US DAT mNAV valuation spread…
         </p>
@@ -175,14 +175,14 @@
       <div id="chart-mnav" class="tw-chart-host"></div>
     </section>
 
-    <!-- Quantitative Recovery Model: 5-Day Block Bootstrap -->
+    <!-- Quantitative Recovery Model: Stationary 5-Day Block Bootstrap -->
     <section class="tw-card tw-bootstrap-section" aria-labelledby="bootstrap-heading">
       <div class="tw-section-head">
         <div>
-          <span class="tw-section-label">FIGURE 4 · EMPIRICAL BLOCK-BOOTSTRAP RECOVERY MODEL</span>
+          <span class="tw-section-label">FIGURE 4 · EMPIRICAL STATIONARY BLOCK-BOOTSTRAP RECOVERY MODEL</span>
           <h2 id="bootstrap-heading" class="tw-section-title">365-Day Breakeven Probabilities from Actual SOL Volatility</h2>
           <p id="bootstrap-caption" class="tw-section-desc">
-            1,500 seeded paths resampled in 5-day blocks from CoinGecko's actual 365-day SOL daily log-returns (preserving fat tails and volatility clustering).
+            1,500 seeded paths from a stationary 5-day block-bootstrap (geometric block length, mean 5d) on CoinGecko's actual 365-day SOL daily log-returns.
           </p>
         </div>
         <div class="tw-toggle-group" role="group" aria-label="Bootstrap drift assumption">

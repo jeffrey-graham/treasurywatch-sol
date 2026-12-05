@@ -337,7 +337,8 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
     assert.equal(desktopCheck.mnavSvgCount, 1);
     assert.equal(desktopCheck.ledgerRows, 24);
     assert.equal(desktopCheck.validationRows, 8);
-    assert.match(desktopCheck.headline, /All 22 Active Holders Underwater/i);
+    assert.match(desktopCheck.headline, /All 22 Active Holders Underwater by \$/i);
+    assert.ok(!desktopCheck.headline.includes("by -$"), `Double negative in hero headline: ${desktopCheck.headline}`);
     assert.match(desktopCheck.kpiValue, /\$1\.05B/);
     assert.match(desktopCheck.kpiMnav, /0\.50×/);
 
@@ -352,17 +353,56 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
       await new Promise((r) => setTimeout(r, 80));
     }
 
-    // Interactive Scenario Pills ($250 Peak -> all profitable!)
+    // Real pointer drag on Chart 1 vertical SOL line (verifies multi-step drag survives SVG re-render!)
+    await cdp.evaluate(`document.getElementById("chart-ladder").scrollIntoView({ behavior: "instant", block: "center" })`);
+    await new Promise((r) => setTimeout(r, 120));
+    const dragHit = await cdp.evaluate(`(() => {
+      const r = document.querySelector("#chart-ladder .tw-drag-hit").getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: dragHit.x, y: dragHit.y, button: "left", clickCount: 1 });
+    const draggedPrices = [];
+    for (let step = 1; step <= 5; step++) {
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dragHit.x + step * 55, y: dragHit.y, button: "left", buttons: 1 });
+      await new Promise((r) => setTimeout(r, 35));
+      const pNum = await cdp.evaluate(`Number((document.getElementById("slider-price-display")?.textContent || "").replace(/[^0-9.]/g, ""))`);
+      draggedPrices.push(pNum);
+    }
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: dragHit.x + 275, y: dragHit.y, button: "left", clickCount: 1 });
+    assert.ok(draggedPrices[0] > 60, `Pointer drag step 1 failed: ${JSON.stringify(draggedPrices)}`);
+    for (let i = 1; i < draggedPrices.length; i++) {
+      assert.ok(
+        draggedPrices[i] > draggedPrices[i - 1],
+        `Pointer drag failed to advance monotonically at step ${i + 1}: ${JSON.stringify(draggedPrices)}`
+      );
+    }
+    assert.ok(draggedPrices.at(-1) >= 150, `Expected final dragged price >= $150, got ${JSON.stringify(draggedPrices)}`);
+
+    // Verify zero label collision between top SOL pill and bottom Wtd Avg badge at $185 Avg Cost
+    await cdp.evaluate(`document.querySelector('[data-scenario="avg"]').click()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const overlapCheck = await cdp.evaluate(`(() => {
+      const a = document.querySelector("#chart-ladder .tw-spot-pill-label")?.getBoundingClientRect();
+      const b = document.querySelector("#chart-ladder .tw-wtd-avg-label")?.getBoundingClientRect();
+      if (!a || !b) return { ok: false };
+      const overlaps = !(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top);
+      return { ok: !overlaps, aBottom: a.bottom, bTop: b.top };
+    })()`);
+    assert.equal(overlapCheck.ok, true, `SOL pill and Wtd Avg badge overlapped at $185: ${JSON.stringify(overlapCheck)}`);
+
+    // Interactive Scenario Pills ($250 Peak -> all profitable + dynamic Insight II title!)
     await cdp.evaluate(`document.querySelector('[data-scenario="peak"]').click()`);
     await new Promise((r) => setTimeout(r, 150));
     const peakState = await cdp.evaluate(`({
       headline: document.getElementById("hero-headline")?.textContent || "",
       kpiPnl: document.getElementById("kpi-pnl")?.textContent || "",
-      kpiStaking: document.getElementById("kpi-staking")?.textContent || ""
+      kpiStaking: document.getElementById("kpi-staking")?.textContent || "",
+      mnavInsightTitle: document.getElementById("insight-mnav-title")?.textContent || ""
     })`);
     assert.match(peakState.headline, /All 22 Corporate Treasuries Turn Profitable/i);
     assert.ok(peakState.kpiPnl.startsWith("+$"), `Expected positive PnL at $250, got ${peakState.kpiPnl}`);
     assert.equal(peakState.kpiStaking, "0.0 yrs");
+    assert.match(peakState.mnavInsightTitle, /11 Cents on the Dollar/i);
 
     // Back to Live Spot + Filter Pure-Play DATs + Inspect SKYA.US Exited Provenance
     await cdp.evaluate(`document.querySelector('[data-scenario="spot"]').click()`);
@@ -396,6 +436,18 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
       assert.equal(lnk.rel, "noopener noreferrer");
     }
 
+    if (saveScreenshots) {
+      await cdp.evaluate(`document.querySelector('[data-cohort="all"]').click()`);
+      await new Promise((r) => setTimeout(r, 80));
+      await cdp.evaluate(`document.querySelector("#ledger-table-body tr").click()`);
+      await new Promise((r) => setTimeout(r, 80));
+      await cdp.evaluate(`document.getElementById("provenance-inspector").scrollIntoView({ behavior: "instant", block: "start" })`);
+      await new Promise((r) => setTimeout(r, 120));
+      const shotBottom = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(screenshotsDir, "desktop-inspector-validation.png"), Buffer.from(shotBottom.data, "base64"));
+      await cdp.evaluate(`window.scrollTo(0, 0)`);
+    }
+
     // Open Embed & Share Modal and verify 1200x630 Share Card preview + Substack Note + X Thread
     await cdp.evaluate(`document.getElementById("open-share-btn").click()`);
     await waitForCondition(
@@ -423,6 +475,37 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
       fs.writeFileSync(path.join(screenshotsDir, "desktop-share-modal.png"), Buffer.from(shot.data, "base64"));
     }
     await cdp.evaluate(`document.getElementById("close-share-btn").click()`);
+
+    // URL query parameter regressions (?sol= empty must stay live spot; ?sol=185 must sync slider & pill)
+    await loadAndSettle(
+      `${appBaseUrl}/?sol=`,
+      1440,
+      900,
+      false,
+      `Boolean(document.querySelector("#chart-ladder svg"))`
+    );
+    const emptySolState = await cdp.evaluate(`({
+      price: document.getElementById("slider-price-display")?.textContent || "",
+      slider: document.getElementById("sol-price-slider")?.value || ""
+    })`);
+    assert.equal(emptySolState.price, "$55.94", `Empty ?sol= must boot at live spot, got ${emptySolState.price}`);
+    assert.equal(emptySolState.slider, "56");
+
+    await loadAndSettle(
+      `${appBaseUrl}/?sol=184`,
+      1440,
+      900,
+      false,
+      `Boolean(document.querySelector("#chart-ladder svg"))`
+    );
+    const presetSolState = await cdp.evaluate(`({
+      price: document.getElementById("slider-price-display")?.textContent || "",
+      slider: document.getElementById("sol-price-slider")?.value || "",
+      activePill: document.querySelector(".tw-scenario-pills .tw-pill-active")?.getAttribute("data-scenario") || ""
+    })`);
+    assert.equal(presetSolState.price, "$184.00");
+    assert.equal(presetSolState.slider, "184");
+    assert.equal(presetSolState.activePill, "avg");
 
     // === 2. MOBILE 390x844 ===
     await loadAndSettle(
@@ -454,7 +537,7 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
       await loadAndSettle(
         `${appBaseUrl}/?embed=${mode}`,
         780,
-        660,
+        700,
         false,
         `Boolean(!document.getElementById("embed-root").hidden && document.querySelector(".tw-embed-footer"))`
       );
@@ -462,7 +545,9 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
         shellHidden: document.getElementById("app-shell").hidden,
         embedVisible: !document.getElementById("embed-root").hidden,
         footerText: document.querySelector(".tw-embed-footer")?.textContent || "",
+        rootText: document.getElementById("embed-root")?.textContent || "",
         hasSvg: document.querySelectorAll("#embed-root svg").length,
+        ladderRows: document.querySelectorAll("#embed-root .tw-ladder-row").length,
         hasKpi: document.querySelectorAll("#embed-root .tw-kpi-card").length,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth
@@ -478,9 +563,29 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
       if (mode === "card") assert.equal(embedCheck.hasKpi, 4);
       else assert.equal(embedCheck.hasSvg, 1);
 
-      if (saveScreenshots && mode === "ladder") {
-        const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
-        fs.writeFileSync(path.join(screenshotsDir, "embed-ladder.png"), Buffer.from(shot.data, "base64"));
+      if (mode === "ladder") {
+        assert.equal(embedCheck.ladderRows, 22, `Embed ladder must show all 22 active firms, got ${embedCheck.ladderRows}`);
+        assert.ok(!embedCheck.rootText.includes("click any row"), "Embed ladder should not advertise row click when disabled");
+        if (saveScreenshots) {
+          const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+          fs.writeFileSync(path.join(screenshotsDir, "embed-ladder.png"), Buffer.from(shot.data, "base64"));
+        }
+        // Verify pointer drag also works inside ?embed=ladder!
+        const eHit = await cdp.evaluate(`(() => {
+          const r = document.querySelector("#embed-root .tw-drag-hit").getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        })()`);
+        await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: eHit.x, y: eHit.y, button: "left", clickCount: 1 });
+        const ePrices = [];
+        for (let step = 1; step <= 3; step++) {
+          await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: eHit.x + step * 55, y: eHit.y, button: "left", buttons: 1 });
+          await new Promise((r) => setTimeout(r, 35));
+          const titleStr = await cdp.evaluate(`document.querySelector(".tw-embed-title")?.textContent || ""`);
+          const m = titleStr.match(/\$([0-9.]+)/);
+          ePrices.push(m ? Number(m[1]) : 0);
+        }
+        await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: eHit.x + 165, y: eHit.y, button: "left", clickCount: 1 });
+        assert.ok(ePrices[0] > 60 && ePrices[1] > ePrices[0] && ePrices[2] > ePrices[1], `Embed ladder drag failed: ${JSON.stringify(ePrices)}`);
       }
     }
 
@@ -510,6 +615,7 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
 
     return {
       desktop: desktopCheck,
+      draggedPrices,
       mobile: mobileCheck,
       githubPagesSubpath: ghCheck,
     };

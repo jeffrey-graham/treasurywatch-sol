@@ -555,6 +555,10 @@ body {
   fill: var(--bg-wash);
 }
 
+.tw-drag-line {
+  touch-action: none;
+}
+
 .tw-tx-bubble {
   transition: fill-opacity 0.15s ease;
 }

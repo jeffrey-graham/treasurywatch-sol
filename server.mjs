@@ -100,11 +100,25 @@ function mergeLiveRefresh(baseDataset, liveSpot, liveSolTreasury) {
 
   for (const comp of cloned.solana_companies || []) {
     const liveRow = liveBySymbol.get(String(comp.symbol || "").trim().toUpperCase());
+    const prevHoldings = safeNum(comp.holdings_sol, 0);
     if (liveRow && Number.isFinite(Number(liveRow.total_holdings))) {
       comp.holdings_sol = Math.round(Number(liveRow.total_holdings) * 100) / 100;
     }
     const holdings = safeNum(comp.holdings_sol, 0);
     if (holdings > 0) {
+      const liveEntryUsd = safeNum(liveRow?.total_entry_value_usd, 0);
+      if (liveEntryUsd > 0 && comp.basis_mode === "disclosed") {
+        comp.disclosed_entry_value_usd = Math.round(liveEntryUsd * 100) / 100;
+        comp.effective_cost_basis_usd = comp.disclosed_entry_value_usd;
+        comp.effective_avg_cost_per_sol = Math.round((liveEntryUsd / holdings) * 100) / 100;
+      } else if (
+        Math.abs(holdings - prevHoldings) > 0.01 &&
+        safeNum(comp.effective_avg_cost_per_sol, 0) > 0
+      ) {
+        comp.effective_cost_basis_usd =
+          Math.round(holdings * safeNum(comp.effective_avg_cost_per_sol, 0) * 100) / 100;
+      }
+
       const curVal = holdings * solSpot;
       comp.current_value_usd = Math.round(curVal * 100) / 100;
       totHoldings += holdings;
@@ -121,13 +135,17 @@ function mergeLiveRefresh(baseDataset, liveSpot, liveSolTreasury) {
       }
     } else {
       comp.current_value_usd = 0;
+      comp.mnav_ratio = null;
     }
   }
 
   if (cloned.solana_summary) {
     cloned.solana_summary.total_holdings_sol = Math.round(totHoldings * 100) / 100;
     cloned.solana_summary.total_value_usd = Math.round(totVal * 100) / 100;
+    cloned.solana_summary.aggregate_cost_basis_usd = Math.round(totCost * 100) / 100;
     cloned.solana_summary.aggregate_tracked_value_usd = Math.round(totVal * 100) / 100;
+    cloned.solana_summary.weighted_avg_entry_per_sol =
+      totHoldings > 0 ? Math.round((totCost / totHoldings) * 100) / 100 : 0;
     cloned.solana_summary.underwater_companies = uwCount;
     cloned.solana_summary.aggregate_unrealized_pnl_usd = Math.round((totVal - totCost) * 100) / 100;
     cloned.solana_summary.aggregate_unrealized_pnl_pct =
@@ -194,15 +212,16 @@ export function createTreasuryServer({
     }
   }
 
-  function sendJson(res, status, payload, extraHeaders = {}) {
+  function sendJson(res, status, payload, extraHeaders = {}, method = "GET") {
     const body = JSON.stringify(payload);
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": String(Buffer.byteLength(body)),
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
       ...extraHeaders,
     });
-    res.end(body);
+    res.end(method === "HEAD" ? "" : body);
   }
 
   function resolveSafeStaticPath(rawPathname) {
@@ -232,15 +251,15 @@ export function createTreasuryServer({
   const server = http.createServer(async (req, res) => {
     const method = (req.method || "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
-      sendJson(res, 405, { ok: false, error: "Method Not Allowed" });
+      sendJson(res, 405, { ok: false, error: "Method Not Allowed" }, {}, method);
       return;
     }
 
     let parsedUrl;
     try {
-      parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+      parsedUrl = new URL(req.url || "/", "http://localhost");
     } catch {
-      sendJson(res, 400, { ok: false, error: "Bad Request" });
+      sendJson(res, 400, { ok: false, error: "Bad Request" }, {}, method);
       return;
     }
 
@@ -250,16 +269,22 @@ export function createTreasuryServer({
     if (pathname === "/api/status") {
       const ageSec =
         cache.fetchedAtMs > 0 ? Math.max(0, Math.round((Date.now() - cache.fetchedAtMs) / 1000)) : null;
-      sendJson(res, 200, {
-        ok: true,
-        service: "treasurywatch-sol",
-        mode: "local-node",
-        coingecko_key_configured: Boolean(apiKey),
-        live_refreshed: cache.liveRefreshed,
-        cache_age_sec: ageSec,
-        dataset_generated_at_utc: cache.dataset.generated_at_utc,
-        sol_spot_usd: safeNum(cache.dataset?.market_stats?.solana?.spot_usd, 55.94),
-      });
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          service: "treasurywatch-sol",
+          mode: "local-node",
+          coingecko_key_configured: Boolean(apiKey),
+          live_refreshed: cache.liveRefreshed,
+          cache_age_sec: ageSec,
+          dataset_generated_at_utc: cache.dataset.generated_at_utc,
+          sol_spot_usd: safeNum(cache.dataset?.market_stats?.solana?.spot_usd, 55.94),
+        },
+        {},
+        method
+      );
       return;
     }
 
@@ -267,7 +292,7 @@ export function createTreasuryServer({
     if (pathname === "/api/dataset") {
       const forceOffline = parsedUrl.searchParams.get("offline") === "1";
       const { dataset, source } = await getDataset(forceOffline);
-      sendJson(res, 200, dataset, { "X-TreasuryWatch-Source": source });
+      sendJson(res, 200, dataset, { "X-TreasuryWatch-Source": source }, method);
       return;
     }
 
@@ -284,17 +309,24 @@ export function createTreasuryServer({
       const solParam = parsedUrl.searchParams.get("sol");
       const apyParam = parsedUrl.searchParams.get("apy");
       const solPrice =
-        solParam !== null && Number.isFinite(Number(solParam)) && Number(solParam) > 0
+        solParam !== null &&
+        solParam.trim() !== "" &&
+        Number.isFinite(Number(solParam)) &&
+        Number(solParam) > 0
           ? clamp(Number(solParam), 1, 10000)
           : defaultSpot;
       const apyPct =
-        apyParam !== null && Number.isFinite(Number(apyParam)) && Number(apyParam) >= 0
+        apyParam !== null &&
+        apyParam.trim() !== "" &&
+        Number.isFinite(Number(apyParam)) &&
+        Number(apyParam) >= 0
           ? clamp(Number(apyParam), 0, 50)
           : defaultApy;
 
       const svg = buildShareCardSvg(dataset, solPrice, apyPct);
       res.writeHead(200, {
         "Content-Type": "image/svg+xml; charset=utf-8",
+        "Content-Length": String(Buffer.byteLength(svg)),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=60",
       });

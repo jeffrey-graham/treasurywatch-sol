@@ -2,7 +2,7 @@
 
 **The `$1.05B` Corporate Solana Treasury Stress Test & Live Embeddable Data Observatory**
 
-An independent, zero-dependency editorial data observatory auditing all **24 public Solana treasury companies** (`22` active + `2` exited) across **148 dated SEC/wire filings**, live pure-play equity **mNAV discounts**, **Solana Mainnet RPC staking economics**, and **5-day circular block-bootstrap recovery odds**.
+An independent, zero-dependency editorial data observatory auditing all **24 public Solana treasury companies** (`22` active + `2` exited) across **148 dated SEC/wire filings**, live pure-play equity **mNAV discounts**, **Solana Mainnet RPC staking economics**, and **stationary 5-day block-bootstrap recovery odds**.
 
 Built for the **CoinGecko × Superteam Long Tail — Analytics, Data & Media** track.
 
@@ -15,11 +15,11 @@ Built for the **CoinGecko × Superteam Long Tail — Analytics, Data & Media** t
 2. **Late-Cycle Buying Wave (`77.3%` Bought at `>= $150/SOL`):**
    Across **148 dated filings**, **16.90M SOL** (`77.3%` of gross corporate purchases) was accumulated at `$150/SOL` or higher, with **15.10M SOL (`69.1%`)** concentrated in **2025-Q3** alone.
 3. **The Equity Double Discount (`0.50×` Pure-Play US DAT mNAV):**
-   The **7 pure-play US SOL Digital Asset Treasuries** (`FWDI.US`, `DFDV.US`, `UPXI.US`, `HSDT.US`, `YDKG.US`, `KIDZ.US`, `LGHL.US`) hold **$915.8M** of SOL yet trade at **$456.9M** combined equity market cap (`0.06×–0.78×` individual mNAV range; `0.50×` aggregate).
+   The **7 pure-play US SOL Digital Asset Treasuries** (`FWDI.US`, `DFDV.US`, `UPXI.US`, `HSDT.US`, `YDKG.US`, `KIDZ.US`, `LGHL.US`) hold **$916.6M** of SOL at `$55.94` yet trade at **$456.9M** combined equity market cap (`0.06×–0.78×` individual mNAV range; `0.50×` aggregate).
 4. **Native Staking Is a Cushion, Not a Rescue (`22.8` Years to Breakeven):**
    At live Solana Mainnet RPC native staking yield (**`5.36%` APY**, `3.527%` validator inflation / `65.77%` active staked ratio), compounding staking rewards alone at flat `$55.94` spot would take **22.8 years** to recover the `$184.21` cohort average cost basis (`ln(avg_cost / spot) / ln(1 + apy)`).
 5. **Solana Bleeds Hardest Across Major Corporate Crypto Treasuries:**
-   Aggregate corporate unrealized PnL: **SOL `-69.7%`** (`22/22` underwater) vs **ETH `-49.9%`** (`16/16` disclosed underwater) vs **BTC `-42.1%`** (`81/90` disclosed underwater).
+   Aggregate corporate unrealized PnL: **SOL `-69.6%`** (`22/22` underwater) vs **ETH `-49.9%`** (`16/16` disclosed underwater) vs **BTC `-42.1%`** (`81/90` disclosed underwater).
 6. **Two Exited Case Studies:**
    - **SkyAI Inc (`SKYA.US`, formerly Sharps Technology):** Bought `2.08M SOL` (`$403.1M`, `~$194/SOL`) and exited completely on `2026-10-19` at `~$104/SOL` (`~$216.1M` implied) — realizing an estimated `~$187M` loss while avoiding the subsequent drop to `$55.94`.
    - **Remixpoint (`3825.T`, Japan):** Bought `13,920 SOL` at `$80.97` (`2026-08-14`) and exited completely at `$104.09` (`2026-09-02`) for the sole realized corporate gain (`+$321.8K`, `+28.5%`).
@@ -30,7 +30,7 @@ Built for the **CoinGecko × Superteam Long Tail — Analytics, Data & Media** t
 
 Eight active SOL treasuries report an official entry cost directly on CoinGecko; fourteen do not. We reconstruct weighted-average cost chronologically from dated SEC EDGAR / BusinessWire filings matched against CoinGecko historical daily closes, then validate our reconstruction algorithm out-of-sample against all **8 disclosed companies**:
 
-- **Sample size:** `8` disclosed active companies (`$935.6M` aggregate disclosed cost)
+- **Sample size:** `8` disclosed active companies (`$936.0M` aggregate disclosed cost)
 - **Exact matches (`< 0.05%` error):** `4 / 8` (`BTGO.US`, `3664.T`, `TORR.V`, `8267.HK`)
 - **Median absolute error:** **`1.22%`**
 - **Value-weighted absolute error:** **`4.77%`**

@@ -167,6 +167,16 @@ test("4. Staking-yield breakeven formula & edge cases (0% APY, profitable, under
   const evZeroApy = evaluateCompanyAtSolPrice(fwdi, solPrice, 0);
   assert.equal(evZeroApy.staking_breakeven_years, null);
   assert.ok(Number.isFinite(evZeroApy.stress_score));
+
+  // Company with effective_avg_cost_per_sol only (omitting effective_cost_basis_usd) still evaluates cleanly
+  const avgOnly = evaluateCompanyAtSolPrice(
+    { symbol: "SYN.US", holdings_sol: 1000, effective_avg_cost_per_sol: 150 },
+    100,
+    5.36
+  );
+  assert.equal(avgOnly.has_basis, true);
+  assert.equal(avgOnly.cost_basis_usd, 150000);
+  assert.equal(avgOnly.unrealized_pnl_usd, -50000);
 });
 
 test("5. Pure-Play mNAV calculation (FWDI, DFDV, UPXI, HSDT) & missing mCap fallback", () => {
@@ -190,28 +200,29 @@ test("5. Pure-Play mNAV calculation (FWDI, DFDV, UPXI, HSDT) & missing mCap fall
   assert.equal(nonUs.implied_mnav, null);
 });
 
-test("6. Deterministic 5-day block bootstrap reproducibility, speed & monotonicity", () => {
+test("6. Deterministic stationary 5-day block bootstrap reproducibility, speed & monotonicity", () => {
   const rets = DATASET.market_stats.solana.daily_log_returns_365d;
   const targets = [109.41, 149.71, 184.21, 202.4, 232.63];
 
-  const t0 = performance.now();
   const runA = runBootstrapRecovery(rets, 55.94, targets, {
     paths: 1500,
     horizonDays: 365,
     blockSize: 5,
     seed: 20261205,
   });
-  const elapsedMs = performance.now() - t0;
+  const t0 = performance.now();
   const runB = runBootstrapRecovery(rets, 55.94, targets, {
     paths: 1500,
     horizonDays: 365,
     blockSize: 5,
     seed: 20261205,
   });
+  const elapsedMs = performance.now() - t0;
 
-  // Exact deterministic reproducibility
+  // Exact deterministic reproducibility & stationary block-bootstrap method
+  assert.equal(runA.method, "stationary-block-bootstrap");
   assert.deepEqual(runA, runB);
-  assert.ok(elapsedMs < 150, `Bootstrap should be fast (<150ms), took ${elapsedMs.toFixed(1)}ms`);
+  assert.ok(elapsedMs < 30, `Warm stationary bootstrap should be <30ms, took ${elapsedMs.toFixed(1)}ms`);
   assert.ok(runA.var95_30d_pct < 0);
 
   // Touch probability >= finish probability for every target
@@ -239,6 +250,7 @@ test("6. Deterministic 5-day block bootstrap reproducibility, speed & monotonici
   // Empty log-returns edge case
   const emptyBoot = runBootstrapRecovery([], 55.94, [100, 50]);
   assert.equal(emptyBoot.paths, 0);
+  assert.equal(emptyBoot.method, "stationary-block-bootstrap");
   assert.equal(emptyBoot.targets[0].prob_touch_365d, 0);
   assert.equal(emptyBoot.targets[1].prob_touch_365d, 1);
 });
@@ -249,6 +261,7 @@ test("7. Editorial generators & standalone 1200x630 Share Card SVG validity + XM
   const threadSpot = generateXThread(DATASET, 55.94, 5.36);
 
   assert.match(noteSpot, /22 of 22/);
+  assert.match(noteSpot, /stationary 5-day block-bootstrap/);
   assert.match(noteSpot, /1\.22% median absolute error/);
   assert.match(notePeak, /0 of 22/);
   assert.match(threadSpot, /1\/6/);
@@ -259,6 +272,14 @@ test("7. Editorial generators & standalone 1200x630 Share Card SVG validity + XM
   assert.match(svg, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 1200 630" width="1200" height="630"/);
   assert.ok(svg.trim().endsWith("</svg>"));
   assert.match(svg, /TREASURYWATCH SOL/);
+  assert.match(svg, /Cross-Asset Corporate PnL/);
+  assert.match(svg, /Rally needed:/);
+
+  // Profitable scenario ($250) shows cushion instead of "Rally needed: 0.0%" and positive cross-asset axis tick
+  const svgPeak = buildShareCardSvg(DATASET, 250, 5.36);
+  assert.match(svgPeak, /Cushion:.*above avg/);
+  assert.ok(!svgPeak.includes("Rally needed: 0.0%"), "Profitable Share Card must not display Rally needed: 0.0%");
+  assert.match(svgPeak, /\+\d+%/);
 
   // Adversarial XML escaping test
   const maliciousDataset = structuredClone(DATASET);
@@ -269,7 +290,7 @@ test("7. Editorial generators & standalone 1200x630 Share Card SVG validity + XM
   assert.equal(escapeXml(`<tag attr="1">'&`), "&lt;tag attr=&quot;1&quot;&gt;&apos;&amp;");
 });
 
-test("8. server.mjs HTTP endpoints (/api/status, /api/dataset, /api/share-card.svg) & path-traversal defense", async () => {
+test("8. server.mjs HTTP endpoints (/api/status, /api/dataset, /api/share-card.svg), HEAD & path-traversal defense", async () => {
   const server = createTreasuryServer({ offline: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
@@ -304,6 +325,18 @@ test("8. server.mjs HTTP endpoints (/api/status, /api/dataset, /api/share-card.s
     const svgBody = await svgRes.text();
     assert.match(svgBody, /viewBox="0 0 1200 630"/);
     assert.match(svgBody, /\$120/);
+
+    // Empty ?apy= and ?sol= must fall back to defaults (never coerce "" -> 0 -> infinite breakeven)
+    const emptyParamSvg = await (await fetch(`${base}/api/share-card.svg?sol=&apy=&offline=1`)).text();
+    assert.match(emptyParamSvg, /At 5\.36% APY/);
+    assert.ok(!emptyParamSvg.includes("At 0.00% APY"), "Empty apy= must not coerce to 0.00% APY");
+
+    // HEAD requests must return 200 with empty body
+    for (const headPath of ["/api/status", "/api/dataset?offline=1", "/api/share-card.svg?offline=1"]) {
+      const hRes = await fetch(`${base}${headPath}`, { method: "HEAD" });
+      assert.equal(hRes.status, 200);
+      assert.equal((await hRes.text()).length, 0, `HEAD ${headPath} must return empty body`);
+    }
 
     // Method rejection
     const postRes = await fetch(`${base}/api/status`, { method: "POST" });

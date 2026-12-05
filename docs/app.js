@@ -211,21 +211,24 @@ function getScenarioPrices() {
   };
 }
 
-function setScenarioPrice(newPrice, activeKey = null) {
-  state.solPriceUsd = clamp(Math.round(safeNum(newPrice, state.liveSpotUsd) * 100) / 100, 20, 300);
-  state.userAdjustedPrice = true;
-
+function syncPriceControls(activeKey = null) {
   const slider = byId("sol-price-slider");
   if (slider) slider.value = String(Math.round(state.solPriceUsd));
 
+  const prices = getScenarioPrices();
   document.querySelectorAll(".tw-scenario-pills .tw-pill").forEach((pill) => {
     const key = pill.getAttribute("data-scenario");
     const isMatch = activeKey
       ? key === activeKey
-      : Math.abs(getScenarioPrices()[key] - state.solPriceUsd) < 0.75;
+      : Math.abs(prices[key] - state.solPriceUsd) < 0.75;
     pill.classList.toggle("tw-pill-active", isMatch);
   });
+}
 
+function setScenarioPrice(newPrice, activeKey = null) {
+  state.solPriceUsd = clamp(Math.round(safeNum(newPrice, state.liveSpotUsd) * 100) / 100, 20, 300);
+  state.userAdjustedPrice = true;
+  syncPriceControls(activeKey);
   renderAll();
 }
 
@@ -235,23 +238,26 @@ function renderMastheadAndKpis(portfolio, bootSummary) {
   const diffFromSpotPct = spot > 0 ? ((price / spot) - 1) * 100 : 0;
   const isSpot = Math.abs(price - spot) < 0.5;
 
-  const genAt = String(state.dataset?.generated_at_utc || "").replace("T", " ").replace("Z", " UTC");
+  const isLiveRefreshed = Boolean(state.dataset?.live_refreshed_at_utc);
+  const tsRaw = isLiveRefreshed ? state.dataset.live_refreshed_at_utc : state.dataset?.generated_at_utc;
+  const tsFormatted = String(tsRaw || "").replace("T", " ").replace("Z", " UTC");
   const epoch = state.liveEpoch ?? state.dataset?.mainnet_staking?.epoch ?? 1105;
   const dateline = byId("dateline-meta");
   if (dateline) {
-    dateline.textContent = `CoinGecko Analyst API & Solana Mainnet Epoch ${epoch} · Snapshot ${genAt}`;
+    dateline.textContent = `CoinGecko Analyst API & Solana Mainnet Epoch ${epoch} · ${isLiveRefreshed ? "Live Refreshed" : "Snapshot"} ${tsFormatted}`;
   }
 
   const headline = byId("hero-headline");
   if (headline) {
     const valStr = formatUsdCompact(portfolio.total_value_usd);
-    const pnlStr = formatUsdCompact(portfolio.aggregate_pnl_usd, { signed: true });
+    const lossAbsStr = formatUsdCompact(Math.abs(portfolio.aggregate_pnl_usd));
+    const pnlSignedStr = formatUsdCompact(portfolio.aggregate_pnl_usd, { signed: true });
     if (portfolio.underwater_count === portfolio.tracked_companies) {
-      headline.textContent = `The ${valStr} Corporate Solana Stress Test: All ${portfolio.tracked_companies} Active Holders Underwater by ${pnlStr}`;
+      headline.textContent = `The ${valStr} Corporate Solana Stress Test: All ${portfolio.tracked_companies} Active Holders Underwater by ${lossAbsStr}`;
     } else if (portfolio.underwater_count === 0) {
-      headline.textContent = `At ${formatUsdPrice(price)} SOL, All ${portfolio.tracked_companies} Corporate Treasuries Turn Profitable (${pnlStr})`;
+      headline.textContent = `At ${formatUsdPrice(price)} SOL, All ${portfolio.tracked_companies} Corporate Treasuries Turn Profitable (${pnlSignedStr})`;
     } else {
-      headline.textContent = `At ${formatUsdPrice(price)} SOL, ${portfolio.underwater_count} of ${portfolio.tracked_companies} Corporate Treasuries Remain Underwater (${pnlStr})`;
+      headline.textContent = `At ${formatUsdPrice(price)} SOL, ${portfolio.underwater_count} of ${portfolio.tracked_companies} Corporate Treasuries Remain Underwater (${pnlSignedStr})`;
     }
   }
 
@@ -334,6 +340,10 @@ function renderMastheadAndKpis(portfolio, bootSummary) {
 
 function renderInsights(portfolio) {
   const acc = computeAccumulationStats(state.dataset?.solana_companies);
+  const waveTitle = byId("insight-wave-title");
+  if (waveTitle) {
+    waveTitle.textContent = `${Math.round(acc.pct_bought_at_or_above_150)}% of Corporate SOL Was Bought Above $150`;
+  }
   const waveEl = byId("insight-wave-text");
   if (waveEl) {
     waveEl.textContent = `Across ${acc.total_txs} dated filings, ${acc.pct_bought_at_or_above_150.toFixed(1)}% of all gross corporate SOL (${formatSolCompact(acc.sol_bought_at_or_above_150)}) was purchased at $150/SOL or higher — with ${acc.peak_quarter_share_pct.toFixed(1)}% (${formatSolCompact(acc.peak_quarter_sol_bought)}) concentrated in ${acc.peak_quarter} alone.`;
@@ -344,6 +354,17 @@ function renderInsights(portfolio) {
     .sort((a, b) => a.implied_mnav - b.implied_mnav);
   const minPp = purePlays[0];
   const maxPp = purePlays[purePlays.length - 1];
+  const mnavTitle = byId("insight-mnav-title");
+  if (mnavTitle && portfolio.pure_play_aggregate_mnav !== null) {
+    const m = portfolio.pure_play_aggregate_mnav;
+    if (m < 0.995) {
+      mnavTitle.textContent = `Pure-Play DATs Price SOL at ${Math.round(m * 100)} Cents on the Dollar`;
+    } else if (m > 1.005) {
+      mnavTitle.textContent = `At ${formatUsdPrice(portfolio.sol_price_usd, 0)} SOL, Implied DAT mNAV Hits ${formatMnav(m)}`;
+    } else {
+      mnavTitle.textContent = `Pure-Play DATs Trade Near 1.00× NAV Parity`;
+    }
+  }
   const mnavEl = byId("insight-mnav-text");
   if (mnavEl && minPp && maxPp) {
     mnavEl.textContent = `The ${portfolio.pure_play_count} pure-play US SOL DATs hold ${formatUsdCompact(portfolio.pure_play_total_value_usd)} of SOL against ${formatUsdCompact(portfolio.pure_play_total_mcap_usd)} in equity market cap (${formatMnav(portfolio.pure_play_aggregate_mnav)} aggregate), ranging from ${formatMnav(minPp.implied_mnav)} (${minPp.symbol}) to ${formatMnav(maxPp.implied_mnav)} (${maxPp.symbol}).`;
@@ -368,8 +389,8 @@ function renderBootstrapSection(portfolio) {
   const benchmarks = [
     { label: `Lowest Cost Holder (${lowest?.symbol || "BTGO.US"})`, price: lowest?.avg_cost_per_sol || 109.41 },
     { label: `Mid-Tier Pure-Play (${upxi?.symbol || "UPXI.US"})`, price: upxi?.avg_cost_per_sol || 149.71 },
-    { label: "Corporate Weighted Average (22 firms)", price: portfolio.weighted_avg_cost_per_sol, isCohort: true },
-    { label: `Largest Holder (${fwdi?.symbol || "FWDI.US"}, 8.73M SOL)`, price: fwdi?.avg_cost_per_sol || 202.4 },
+    { label: `Corporate Weighted Average (${portfolio.tracked_companies} firms)`, price: portfolio.weighted_avg_cost_per_sol, isCohort: true },
+    { label: `Largest Holder (${fwdi?.symbol || "FWDI.US"}, ${formatSolCompact(fwdi?.holdings_sol ?? 8727694)})`, price: fwdi?.avg_cost_per_sol || 202.4 },
     { label: `Highest Cost Holder (${highest?.symbol || "DEVS"})`, price: highest?.avg_cost_per_sol || 232.63 },
   ];
 
@@ -389,8 +410,8 @@ function renderBootstrapSection(portfolio) {
   const captionEl = byId("bootstrap-caption");
   if (captionEl) {
     captionEl.textContent = state.bootDemean
-      ? `1,500 deterministic paths resampled in 5-day blocks from CoinGecko's 365-day SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol, drift-neutral so trailing ${boot.empirical_annualized_drift_pct.toFixed(0)}%/yr bear drift is not linearly extrapolated forever).`
-      : `1,500 deterministic paths resampled in 5-day blocks WITH raw trailing-1Y bear drift (${boot.empirical_annualized_drift_pct.toFixed(1)}%/yr drift, ${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol) — severe bear-regime persistence stress test.`;
+      ? `1,500 deterministic paths from a stationary 5-day block-bootstrap (geometric block length, mean 5d) on CoinGecko's 365-day SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol, drift-neutral so trailing ${boot.empirical_annualized_drift_pct.toFixed(0)}%/yr bear drift is not linearly extrapolated forever).`
+      : `1,500 deterministic paths from a stationary 5-day block-bootstrap WITH raw trailing-1Y bear drift (${boot.empirical_annualized_drift_pct.toFixed(1)}%/yr drift, ${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol) — severe bear-regime persistence stress test.`;
   }
 
   const summaryHost = byId("bootstrap-summary-bar");
@@ -619,7 +640,15 @@ function renderLedger(portfolio) {
   if (state.selectedSymbol) {
     const selectedObj = portfolio.companies.find((c) => c.symbol === state.selectedSymbol);
     renderProvenanceInspector(selectedObj || null);
+  } else {
+    renderProvenanceInspector(null);
   }
+}
+
+function renderLedgerOnly() {
+  if (!state.dataset) return;
+  const portfolio = evaluatePortfolioAtSolPrice(state.dataset, state.solPriceUsd, state.stakingApyPct);
+  renderLedger(portfolio);
 }
 
 function selectCompanyForInspection(symbol, scrollIntoView = false) {
@@ -627,11 +656,9 @@ function selectCompanyForInspection(symbol, scrollIntoView = false) {
   if (!state.dataset) return;
   const portfolio = evaluatePortfolioAtSolPrice(state.dataset, state.solPriceUsd, state.stakingApyPct);
   renderLedger(portfolio);
-  const selectedObj = symbol ? portfolio.companies.find((c) => c.symbol === symbol) : null;
-  renderProvenanceInspector(selectedObj || null);
-  if (scrollIntoView && selectedObj) {
+  if (scrollIntoView && symbol) {
     const insp = byId("provenance-inspector");
-    if (insp) insp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (insp && !insp.hidden) insp.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 }
 
@@ -777,7 +804,7 @@ function getEmbedIframeHtml(preset) {
       ? `&sol=${Math.round(state.solPriceUsd)}`
       : "";
   const src = `${cleanOriginPath}?embed=${encodeURIComponent(preset)}${priceParam}`;
-  const height = preset === "card" ? 290 : preset === "mnav" ? 440 : 620;
+  const height = preset === "card" ? 290 : preset === "mnav" ? 460 : 700;
   return `<iframe src="${src}" width="100%" height="${height}" style="border:1px solid #E5E0D8;border-radius:5px;background:#FAF8F5;" loading="lazy" title="TreasuryWatch Sol Live Widget"></iframe>`;
 }
 
@@ -875,21 +902,22 @@ function renderEmbedMode() {
   frame.appendChild(header);
 
   // Compact scenario pills inside embed
+  const prices = getScenarioPrices();
   const pillsWrap = makeEl("div", "tw-scenario-pills");
   const scenarios = [
     { key: "crash", label: "-40% Crash" },
     { key: "spot", label: `Live ${formatUsdPrice(state.liveSpotUsd, 0)}` },
     { key: "rebound", label: "$120" },
-    { key: "avg", label: "$185 Avg" },
+    { key: "avg", label: `${formatUsdPrice(prices.avg, 0)} Avg` },
     { key: "peak", label: "$250" },
   ];
-  const prices = getScenarioPrices();
   for (const s of scenarios) {
     const pBtn = makeEl("button", "tw-pill tw-pill-sm", s.label);
     pBtn.type = "button";
     if (Math.abs(prices[s.key] - state.solPriceUsd) < 0.75) pBtn.classList.add("tw-pill-active");
     pBtn.addEventListener("click", () => {
       state.solPriceUsd = prices[s.key];
+      state.userAdjustedPrice = true;
       renderEmbedMode();
     });
     pillsWrap.appendChild(pBtn);
@@ -897,6 +925,7 @@ function renderEmbedMode() {
   frame.appendChild(pillsWrap);
 
   // Widget Body
+  const circShare = safeNum(state.dataset?.mainnet_staking?.corporate_share_of_circulating_pct, 3.17);
   if (state.embedMode === "card") {
     const grid = makeEl("div", "tw-kpi-grid");
     const items = [
@@ -915,14 +944,18 @@ function renderEmbedMode() {
     frame.appendChild(grid);
   } else if (state.embedMode === "mnav") {
     const host = makeEl("div", "tw-chart-host");
-    renderMnavAndCrossAssetSvg(host, portfolio.companies, state.dataset.cross_asset_benchmarks);
+    renderMnavAndCrossAssetSvg(host, portfolio.companies, state.dataset.cross_asset_benchmarks, {
+      corporateSharePct: circShare,
+    });
     frame.appendChild(host);
   } else {
     const host = makeEl("div", "tw-chart-host");
     renderBreakevenLadderSvg(host, portfolio.active_evaluated, portfolio.sol_price_usd, {
+      compact: true,
       weightedAvgCost: portfolio.weighted_avg_cost_per_sol,
       onPriceDrag: (dragPrice) => {
         state.solPriceUsd = dragPrice;
+        state.userAdjustedPrice = true;
         renderEmbedMode();
       },
     });
@@ -954,6 +987,7 @@ function renderAll() {
 
   const portfolio = evaluatePortfolioAtSolPrice(state.dataset, state.solPriceUsd, state.stakingApyPct);
   const bootSummary = renderBootstrapSection(portfolio);
+  const circShare = safeNum(state.dataset?.mainnet_staking?.corporate_share_of_circulating_pct, 3.17);
   renderMastheadAndKpis(portfolio, bootSummary);
   renderInsights(portfolio);
 
@@ -975,6 +1009,7 @@ function renderAll() {
     {
       dailyLogReturns: state.dataset?.market_stats?.solana?.daily_log_returns_365d,
       solPriceUsd: portfolio.sol_price_usd,
+      weightedAvgCost: portfolio.weighted_avg_cost_per_sol,
       windowMode: state.accumWindowMode,
     }
   );
@@ -982,7 +1017,8 @@ function renderAll() {
   renderMnavAndCrossAssetSvg(
     byId("chart-mnav"),
     portfolio.companies,
-    state.dataset?.cross_asset_benchmarks
+    state.dataset?.cross_asset_benchmarks,
+    { corporateSharePct: circShare }
   );
 
   renderLedger(portfolio);
@@ -1055,7 +1091,7 @@ function wireEvents() {
       document.querySelectorAll(".tw-filter-pills .tw-pill").forEach((p) => {
         p.classList.toggle("tw-pill-active", p === pill);
       });
-      renderAll();
+      renderLedgerOnly();
     });
   });
 
@@ -1063,7 +1099,7 @@ function wireEvents() {
   if (search) {
     search.addEventListener("input", () => {
       state.searchQuery = search.value;
-      renderAll();
+      renderLedgerOnly();
     });
   }
 
@@ -1071,7 +1107,7 @@ function wireEvents() {
   if (sortSel) {
     sortSel.addEventListener("change", () => {
       state.sortBy = sortSel.value;
-      renderAll();
+      renderLedgerOnly();
     });
   }
 
@@ -1152,9 +1188,8 @@ function applyDataset(dataset, { isLiveUpgrade = false } = {}) {
   state.liveSpotUsd = spot;
   if (!state.userAdjustedPrice) {
     state.solPriceUsd = spot;
-    const slider = byId("sol-price-slider");
-    if (slider) slider.value = String(Math.round(spot));
   }
+  syncPriceControls();
   if (!state.rpcVerified) {
     state.stakingApyPct = safeNum(
       dataset?.mainnet_staking?.estimated_native_staking_apy_pct,
@@ -1164,7 +1199,7 @@ function applyDataset(dataset, { isLiveUpgrade = false } = {}) {
   const badge = byId("data-mode-badge");
   if (badge) {
     if (isLiveUpgrade) {
-      badge.textContent = "Live Local API";
+      badge.textContent = "Live CoinGecko API";
       badge.className = "tw-badge tw-badge-emerald";
     } else {
       badge.textContent = "Verified Snapshot";
@@ -1192,13 +1227,18 @@ async function probeLocalApiInBackground() {
 
     const dsRes = await fetch("/api/dataset", { cache: "no-store" });
     if (!dsRes.ok) return;
+    const srcHeader = dsRes.headers.get("X-TreasuryWatch-Source") || "";
     const liveDataset = await dsRes.json();
     if (liveDataset && Array.isArray(liveDataset.solana_companies)) {
-      applyDataset(liveDataset, { isLiveUpgrade: Boolean(st.live_refreshed) });
+      const isLive =
+        srcHeader === "live-coingecko" ||
+        srcHeader === "live-cache" ||
+        Boolean(liveDataset.live_refreshed_at_utc);
+      applyDataset(liveDataset, { isLiveUpgrade: isLive });
       const badge = byId("data-mode-badge");
       if (badge) {
-        badge.textContent = st.live_refreshed ? "Live CoinGecko API" : "Local Server · Snapshot";
-        badge.className = st.live_refreshed
+        badge.textContent = isLive ? "Live CoinGecko API" : "Local Server · Snapshot";
+        badge.className = isLive
           ? "tw-badge tw-badge-emerald"
           : "tw-badge tw-badge-neutral";
       }
@@ -1215,7 +1255,12 @@ async function boot() {
     state.embedMode = embedParam;
   }
   const solParam = params.get("sol");
-  if (solParam !== null && Number.isFinite(Number(solParam))) {
+  if (
+    solParam !== null &&
+    solParam.trim() !== "" &&
+    Number.isFinite(Number(solParam)) &&
+    Number(solParam) > 0
+  ) {
     state.solPriceUsd = clamp(Number(solParam), 20, 300);
     state.userAdjustedPrice = true;
   }

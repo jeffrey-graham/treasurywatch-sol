@@ -329,13 +329,10 @@ export function evaluateCompanyAtSolPrice(company, solPriceUsd, stakingApyPct = 
   }
 
   const valueAtPrice = holdings * price;
-  const costBasis = safeNum(company?.effective_cost_basis_usd, 0);
-  const avgCost =
-    safeNum(company?.effective_avg_cost_per_sol, 0) > 0
-      ? safeNum(company.effective_avg_cost_per_sol, 0)
-      : costBasis > 0
-        ? costBasis / holdings
-        : 0;
+  const rawCostBasis = safeNum(company?.effective_cost_basis_usd, 0);
+  const rawAvgCost = safeNum(company?.effective_avg_cost_per_sol, 0);
+  const costBasis = rawCostBasis > 0 ? rawCostBasis : rawAvgCost > 0 ? rawAvgCost * holdings : 0;
+  const avgCost = rawAvgCost > 0 ? rawAvgCost : costBasis > 0 ? costBasis / holdings : 0;
   const hasBasis = costBasis > 0 && avgCost > 0;
 
   const unrealizedPnlUsd = hasBasis ? valueAtPrice - costBasis : null;
@@ -601,10 +598,11 @@ function createPrng(seed) {
 }
 
 /**
- * Deterministic seeded 5-day circular block-bootstrap using CoinGecko's actual 365-day
- * SOL daily log-returns. Defaults to drift-neutral (de-meaned) empirical volatility so
- * fat tails and 5-day volatility clustering are preserved without linearly extrapolating
- * trailing bear-market drift forever. Set `demean: false` for trailing-drift stress mode.
+ * Deterministic seeded Politis-Romano stationary block-bootstrap (geometric block length,
+ * expected length = blockSize = 5 days) using CoinGecko's actual 365-day SOL daily log-returns.
+ * Defaults to drift-neutral (de-meaned) empirical volatility so fat tails and volatility clustering
+ * are preserved without linearly extrapolating trailing bear-market drift forever.
+ * Set `demean: false` for trailing-drift stress mode.
  */
 export function runBootstrapRecovery(
   dailyLogReturns,
@@ -635,6 +633,7 @@ export function runBootstrapRecovery(
       block_size: blockSize,
       seed,
       demean,
+      method: "stationary-block-bootstrap",
       empirical_annualized_vol_pct: 0,
       empirical_annualized_drift_pct: 0,
       var95_30d_pct: 0,
@@ -665,7 +664,8 @@ export function runBootstrapRecovery(
 
   const numPaths = Math.max(1, Math.floor(safeNum(paths, 1500)));
   const horizon = Math.max(1, Math.floor(safeNum(horizonDays, 365)));
-  const bSize = Math.max(1, Math.floor(safeNum(blockSize, 5)));
+  const bSize = Math.max(1, safeNum(blockSize, 5));
+  const pNewBlock = 1 / bSize;
   const rand = createPrng(seed);
 
   const numTargets = targetsInput.length;
@@ -686,18 +686,21 @@ export function runBootstrapRecovery(
     let maxLogP = 0;
     let minLog30 = 0;
     let logAt30 = 0;
-    let day = 0;
+    let idx = Math.floor(rand() * n);
 
-    while (day < horizon) {
-      const startIdx = Math.floor(rand() * n);
-      for (let k = 0; k < bSize && day < horizon; k++) {
-        logP += rets[(startIdx + k) % n];
-        day += 1;
-        if (logP > maxLogP) maxLogP = logP;
-        if (day <= varHorizon) {
-          if (logP < minLog30) minLog30 = logP;
-          if (day === varHorizon) logAt30 = logP;
+    for (let day = 1; day <= horizon; day++) {
+      if (day > 1) {
+        if (rand() < pNewBlock) {
+          idx = Math.floor(rand() * n);
+        } else {
+          idx = (idx + 1) % n;
         }
+      }
+      logP += rets[idx];
+      if (logP > maxLogP) maxLogP = logP;
+      if (day <= varHorizon) {
+        if (logP < minLog30) minLog30 = logP;
+        if (day === varHorizon) logAt30 = logP;
       }
     }
 
@@ -736,6 +739,7 @@ export function runBootstrapRecovery(
     block_size: bSize,
     seed,
     demean,
+    method: "stationary-block-bootstrap",
     empirical_annualized_vol_pct: Math.round(annVolPct * 10) / 10,
     empirical_annualized_drift_pct: Math.round(annDriftPct * 10) / 10,
     var95_30d_pct: Math.round(qIdx(dd30, 0.05) * 10) / 10,
@@ -838,7 +842,7 @@ export function generateWeeklyEditorialNote(dataset, solPriceUsd, stakingApyPct)
     `- **Underwater Cohort:** **${port.underwater_count} of ${port.tracked_companies}** tracked active corporate treasuries (${port.underwater_pct.toFixed(0)}%) sit below cost basis. Weighted-average corporate entry stands at **${formatUsdPrice(port.weighted_avg_cost_per_sol)}/SOL**.`,
     `- **Peak-Cycle Buying Wave:** Across **${acc.total_txs} dated SEC/exchange filings**, **${acc.pct_bought_at_or_above_150.toFixed(1)}%** of all gross corporate SOL purchases were executed at **$150/SOL or higher**, led by **${acc.peak_quarter}** (${formatSolCompact(acc.peak_quarter_sol_bought)}, ${acc.peak_quarter_share_pct.toFixed(1)}% of all corporate buying).`,
     `- **Staking Yield Is a Cushion, Not a Rescue:** At live Solana Mainnet native staking yield (**${apy.toFixed(2)}% APY**, Epoch ${epoch}), compounding staking rewards alone at flat ${formatUsdPrice(price)} SOL would require **${formatYears(port.aggregate_staking_breakeven_years)}** to recover the ${formatUsdPrice(port.weighted_avg_cost_per_sol)} cohort cost basis.`,
-    `- **1-Year Volatility-Neutral Recovery Odds:** Using a 1,500-path, 5-day circular block-bootstrap on CoinGecko's actual 365-day SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol, drift-neutral), SOL has a **${bootTouch.toFixed(1)}%** chance of touching the **${formatUsdPrice(port.weighted_avg_cost_per_sol)}** cohort breakeven within 365 days (**${bootFinish.toFixed(1)}%** finish above), with a 30-day 95% drawdown VaR of **${formatPct(boot.var95_30d_pct)}**.`,
+    `- **1-Year Volatility-Neutral Recovery Odds:** Using a 1,500-path, stationary 5-day block-bootstrap on CoinGecko's actual 365-day SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% annualized vol, drift-neutral), SOL has a **${bootTouch.toFixed(1)}%** chance of touching the **${formatUsdPrice(port.weighted_avg_cost_per_sol)}** cohort breakeven within 365 days (**${bootFinish.toFixed(1)}%** finish above), with a 30-day 95% drawdown VaR of **${formatPct(boot.var95_30d_pct)}**.`,
     ``,
     `## The Double Discount: Pure-Play US DAT mNAV`,
     `The **${port.pure_play_count} pure-play US Digital Asset Treasuries (DATs)** hold **${formatUsdCompact(port.pure_play_total_value_usd)}** of SOL at ${formatUsdPrice(price)}, yet trade at **${formatUsdCompact(port.pure_play_total_mcap_usd)}** in combined equity market cap — an aggregate **${formatMnav(port.pure_play_aggregate_mnav)} mNAV**:`,
@@ -849,8 +853,8 @@ export function generateWeeklyEditorialNote(dataset, solPriceUsd, stakingApyPct)
     ``,
     `## Cross-Asset Treasury Drawdown Contrast`,
     `- **Solana (${port.tracked_companies} tracked):** ${formatPct(port.aggregate_pnl_pct)} aggregate PnL (${port.underwater_count}/${port.tracked_companies} underwater)`,
-    `- **Ethereum (${btcBench ? ethBench.disclosed_companies : 0} disclosed):** ${formatPct(ethBench.disclosed_aggregate_pnl_pct)} disclosed aggregate PnL (${ethBench.underwater_disclosed_companies}/${ethBench.disclosed_companies} underwater)`,
-    `- **Bitcoin (${btcBench.disclosed_companies} disclosed):** ${formatPct(btcBench.disclosed_aggregate_pnl_pct)} disclosed aggregate PnL (${btcBench.underwater_disclosed_companies}/${btcBench.disclosed_companies} underwater)`,
+    `- **Ethereum (${safeNum(ethBench.disclosed_companies, 0)} disclosed):** ${formatPct(ethBench.disclosed_aggregate_pnl_pct)} disclosed aggregate PnL (${safeNum(ethBench.underwater_disclosed_companies, 0)}/${safeNum(ethBench.disclosed_companies, 0)} underwater)`,
+    `- **Bitcoin (${safeNum(btcBench.disclosed_companies, 0)} disclosed):** ${formatPct(btcBench.disclosed_aggregate_pnl_pct)} disclosed aggregate PnL (${safeNum(btcBench.underwater_disclosed_companies, 0)}/${safeNum(btcBench.disclosed_companies, 0)} underwater)`,
     ``,
     `## Two Exited Case Studies`,
     skya
@@ -901,7 +905,7 @@ export function generateXThread(dataset, solPriceUsd, stakingApyPct) {
   const posts = [
     `1/6 At ${formatUsdPrice(price)} SOL, ${port.underwater_count} of ${port.tracked_companies} public Solana treasury companies are underwater.\n\nCombined holdings: ${formatSolCompact(port.total_holdings_sol)} (${formatUsdCompact(port.total_value_usd)} value vs ${formatUsdCompact(port.total_cost_usd)} cost basis).\n\nAggregate unrealized PnL: ${formatUsdCompact(port.aggregate_pnl_usd, { signed: true })} (${formatPct(port.aggregate_pnl_pct)}).\n\nInside the corporate SOL stress test (CoinGecko Analyst + Solana RPC): 🧵`,
 
-    `2/6 Why did corporate SOL treasuries get hit harder than BTC & ETH?\n\nAggregate corporate drawdown:\n• SOL: ${formatPct(port.aggregate_pnl_pct)} (${port.underwater_count}/${port.tracked_companies} underwater)\n• ETH: ${formatPct(ethPnl)} (disclosed cohort)\n• BTC: ${formatPct(btcPnl)} (disclosed cohort)\n\nAcross ${acc.total_txs} dated filings, ${acc.pct_bought_at_or_above_150.toFixed(1)}% of corporate SOL was bought at >=$150 — ${acc.peak_quarter_share_pct.toFixed(1)}% in ${acc.peak_quarter} alone.`,
+    `2/6 Why did corporate SOL treasuries get hit harder than BTC & ETH?\n\nAggregate corporate PnL:\n• SOL: ${formatPct(port.aggregate_pnl_pct)} (${port.underwater_count}/${port.tracked_companies} underwater)\n• ETH: ${formatPct(ethPnl)} (disclosed cohort)\n• BTC: ${formatPct(btcPnl)} (disclosed cohort)\n\nAcross ${acc.total_txs} dated filings, ${acc.pct_bought_at_or_above_150.toFixed(1)}% of corporate SOL was bought at >=$150 — ${acc.peak_quarter_share_pct.toFixed(1)}% in ${acc.peak_quarter} alone.`,
 
     `3/6 Worse for public equity investors: the DOUBLE DISCOUNT.\n\nPure-play US SOL DATs hold ${formatUsdCompact(port.pure_play_total_value_usd)} of SOL yet trade at ${formatUsdCompact(port.pure_play_total_mcap_usd)} combined market cap (${formatMnav(port.pure_play_aggregate_mnav)} aggregate mNAV):\n` +
       [fwdi, upxi, hsdt]
@@ -911,7 +915,7 @@ export function generateXThread(dataset, solPriceUsd, stakingApyPct) {
 
     `4/6 "Can't staking yield bail them out?"\n\nLive Solana Mainnet RPC (Epoch ${epoch}) native staking APY is ${apy.toFixed(2)}%.\n\nAt flat ${formatUsdPrice(price)} SOL, compounding staking rewards alone takes ${formatYears(port.aggregate_staking_breakeven_years)} to reach the ${formatUsdPrice(port.weighted_avg_cost_per_sol)} corporate average cost basis.\n\nStaking is a cushion, not a rescue.`,
 
-    `5/6 What do SOL's own returns say about breaking even?\n\n1,500-path 5-day block bootstrap on CoinGecko's actual 365d SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% ann. vol, drift-neutral):\n• Odds of touching ${formatUsdPrice(port.weighted_avg_cost_per_sol)} within 1Y: ${bootTouch.toFixed(1)}%\n• 30-day 95% drawdown VaR: ${formatPct(boot.var95_30d_pct)}`,
+    `5/6 What do SOL's own returns say about breaking even?\n\n1,500-path stationary 5-day block-bootstrap on CoinGecko's actual 365d SOL daily log-returns (${boot.empirical_annualized_vol_pct.toFixed(1)}% ann. vol, drift-neutral):\n• Odds of touching ${formatUsdPrice(port.weighted_avg_cost_per_sol)} within 1Y: ${bootTouch.toFixed(1)}%\n• 30-day 95% drawdown VaR: ${formatPct(boot.var95_30d_pct)}`,
 
     `6/6 Every number is auditable back to ${acc.total_txs} SEC/exchange filings.\n\nWe validated our chronological cost-basis reconstruction across all ${val.sample_size} disclosed companies: ${val.median_abs_error_pct.toFixed(2)}% median absolute error (${val.value_weighted_abs_error_pct.toFixed(2)}% value-weighted).\n\nStress-test any SOL price from $20 to $300 & embed live charts via TreasuryWatch Sol.`,
   ];
@@ -947,14 +951,23 @@ export function buildShareCardSvg(dataset, solPriceUsd, stakingApyPct) {
 
   const epoch = dataset?.mainnet_staking?.epoch ?? "—";
   const genDate = String(dataset?.generated_at_utc || "").slice(0, 10) || "Live";
-  const btcPnl = safeNum(dataset?.cross_asset_benchmarks?.bitcoin?.disclosed_aggregate_pnl_pct, -42.1);
-  const ethPnl = safeNum(dataset?.cross_asset_benchmarks?.ethereum?.disclosed_aggregate_pnl_pct, -49.9);
+  const btcBench = dataset?.cross_asset_benchmarks?.bitcoin || {};
+  const ethBench = dataset?.cross_asset_benchmarks?.ethereum || {};
+  const btcPnl = safeNum(btcBench.disclosed_aggregate_pnl_pct, -42.1);
+  const ethPnl = safeNum(ethBench.disclosed_aggregate_pnl_pct, -49.9);
+  const ethDisclosedCount = safeNum(ethBench.disclosed_companies, 16);
+  const btcDisclosedCount = safeNum(btcBench.disclosed_companies, 90);
 
   const pnlColor = port.aggregate_pnl_usd < 0 ? "#B91C1C" : "#047857";
   const mnavColor =
-    port.pure_play_aggregate_mnav !== null && port.pure_play_aggregate_mnav < 0.8
+    port.pure_play_aggregate_mnav !== null && port.pure_play_aggregate_mnav < 1.0
       ? "#B45309"
-      : "#141413";
+      : "#047857";
+
+  const pnlSubText =
+    port.aggregate_pnl_usd < 0
+      ? `${formatPct(port.aggregate_pnl_pct)} · Rally needed: ${formatPct(port.aggregate_rally_to_breakeven_pct, { signed: true })}`
+      : `${formatPct(port.aggregate_pnl_pct)} · Cushion: ${port.aggregate_cushion_above_cost_pct.toFixed(1)}% above avg`;
 
   const kickerText = isScenario
     ? `STRESS-TEST SCENARIO · SOL AT ${formatUsdPrice(price)} (LIVE SPOT ${formatUsdPrice(spotLive)})`
@@ -979,9 +992,12 @@ export function buildShareCardSvg(dataset, solPriceUsd, stakingApyPct) {
   const labelW = 148;
   const barAreaX = chartX + labelW;
   const barAreaW = chartW - labelW - 64;
-  const maxAxisPrice = Math.max(260, Math.ceil((Math.max(price, 240) + 20) / 50) * 50);
+  const maxCostTopSix = topSix.length > 0 ? Math.max(...topSix.map((c) => c.avg_cost_per_sol)) : 240;
+  const maxAxisPrice = Math.max(300, Math.ceil((Math.max(price, maxCostTopSix) + 20) / 50) * 50);
   const xForPrice = (p) => barAreaX + clamp(p / maxAxisPrice, 0, 1) * barAreaW;
   const spotLineX = xForPrice(price);
+  const spotPillW = 88;
+  const spotPillX = clamp(spotLineX - spotPillW / 2, barAreaX, barAreaX + barAreaW - spotPillW + 24);
 
   const ladderRowsSvg = topSix
     .map((c, idx) => {
@@ -1000,27 +1016,47 @@ export function buildShareCardSvg(dataset, solPriceUsd, stakingApyPct) {
     })
     .join("\n    ");
 
-  // Right-side Cross-Asset Drawdown comparison bars
+  // Right-side Cross-Asset PnL signed comparison bars (properly scaled across full track width)
   const rightX = 776;
   const rightW = 368;
+  const trackX = rightX + 20;
+  const trackW = rightW - 40;
   const crossRows = [
-    { label: "Solana (22 tracked)", pnl: port.aggregate_pnl_pct, color: port.aggregate_pnl_pct < 0 ? "#B91C1C" : "#047857" },
-    { label: "Ethereum (16 disclosed)", pnl: ethPnl, color: ethPnl < 0 ? "#B45309" : "#047857" },
-    { label: "Bitcoin (90 disclosed)", pnl: btcPnl, color: btcPnl < 0 ? "#57534E" : "#047857" },
+    { label: `Solana (${port.tracked_companies} tracked)`, pnl: port.aggregate_pnl_pct, color: port.aggregate_pnl_pct < 0 ? "#B91C1C" : "#047857" },
+    { label: `Ethereum (${ethDisclosedCount} disclosed)`, pnl: ethPnl, color: ethPnl < 0 ? "#B45309" : "#047857" },
+    { label: `Bitcoin (${btcDisclosedCount} disclosed)`, pnl: btcPnl, color: btcPnl < 0 ? "#57534E" : "#047857" },
   ];
 
-  const crossSvg = crossRows
-    .map((r, idx) => {
-      const y = 342 + idx * 52;
-      const mag = clamp(Math.abs(r.pnl), 0, 100);
-      const w = (mag / 100) * 230;
+  const hasPositiveCross = crossRows.some((r) => r.pnl > 0);
+  const crossMin = Math.min(-100, Math.floor((Math.min(...crossRows.map((r) => r.pnl), -70) - 5) / 10) * 10);
+  const crossMax = hasPositiveCross
+    ? Math.max(40, Math.ceil((Math.max(...crossRows.map((r) => r.pnl)) + 10) / 20) * 20)
+    : 0;
+  const crossSpan = Math.max(1, crossMax - crossMin);
+  const xCross = (v) => trackX + clamp((v - crossMin) / crossSpan, 0, 1) * trackW;
+  const crossZeroX = xCross(0);
+
+  const crossSvg = [
+    ...crossRows.map((r, idx) => {
+      const y = 342 + idx * 49;
+      const vx = xCross(r.pnl);
+      const bx = Math.min(vx, crossZeroX);
+      const bw = Math.max(4, Math.abs(vx - crossZeroX));
       return [
-        `<text x="${rightX + 20}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#141413">${escapeXml(r.label)}</text>`,
-        `<text x="${rightX + rightW - 20}" y="${y}" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="${r.color}">${escapeXml(formatPct(r.pnl))}</text>`,
-        `<rect x="${rightX + 20}" y="${y + 8}" width="${rightW - 40}" height="12" rx="2" fill="#F1ECE4"/>`,
-        `<rect x="${rightX + 20}" y="${y + 8}" width="${w.toFixed(1)}" height="12" rx="2" fill="${r.color}"/>`,
+        `<text x="${trackX}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#141413">${escapeXml(r.label)}</text>`,
+        `<text x="${trackX + trackW}" y="${y}" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="${r.color}">${escapeXml(formatPct(r.pnl))}</text>`,
+        `<rect x="${trackX}" y="${y + 8}" width="${trackW}" height="12" rx="2" fill="#F1ECE4"/>`,
+        `<rect x="${bx.toFixed(1)}" y="${y + 8}" width="${bw.toFixed(1)}" height="12" rx="2" fill="${r.color}"/>`,
+        `<line x1="${crossZeroX.toFixed(1)}" y1="${y + 5}" x2="${crossZeroX.toFixed(1)}" y2="${y + 23}" stroke="#141413" stroke-width="1.4"/>`,
       ].join("");
-    })
+    }),
+    `<text x="${trackX}" y="481" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#78716C">${escapeXml(`${crossMin}%`)}</text>`,
+    `<text x="${crossZeroX.toFixed(1)}" y="481" text-anchor="${hasPositiveCross ? "middle" : "end"}" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#141413">0% BE</text>`,
+    hasPositiveCross
+      ? `<text x="${trackX + trackW}" y="481" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#78716C">${escapeXml(`+${crossMax}%`)}</text>`
+      : "",
+  ]
+    .filter(Boolean)
     .join("\n    ");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -1045,7 +1081,7 @@ export function buildShareCardSvg(dataset, solPriceUsd, stakingApyPct) {
     <rect x="330" y="156" width="258" height="106" rx="4" fill="#FFFFFF" stroke="#E5E0D8" stroke-width="1"/>
     <text x="348" y="182" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#78716C">AGGREGATE UNREALIZED PNL</text>
     <text x="348" y="220" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="${pnlColor}">${escapeXml(formatUsdCompact(port.aggregate_pnl_usd, { signed: true }))}</text>
-    <text x="348" y="246" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="${pnlColor}">${escapeXml(`${formatPct(port.aggregate_pnl_pct)} · Rally needed: ${formatPct(port.aggregate_rally_to_breakeven_pct, { signed: true })}`)}</text>
+    <text x="348" y="246" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="${pnlColor}">${escapeXml(pnlSubText)}</text>
 
     <rect x="604" y="156" width="258" height="106" rx="4" fill="#FFFFFF" stroke="#E5E0D8" stroke-width="1"/>
     <text x="622" y="182" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#78716C">PURE-PLAY US DAT mNAV</text>
@@ -1065,13 +1101,13 @@ export function buildShareCardSvg(dataset, solPriceUsd, stakingApyPct) {
   <g>
     ${ladderRowsSvg}
     <line x1="${spotLineX.toFixed(1)}" y1="326" x2="${spotLineX.toFixed(1)}" y2="548" stroke="#141413" stroke-width="2" stroke-dasharray="5,4"/>
-    <rect x="${(spotLineX - 44).toFixed(1)}" y="528" width="88" height="22" rx="3" fill="#141413"/>
-    <text x="${spotLineX.toFixed(1)}" y="543" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#FAF8F5">${escapeXml(`SOL ${formatUsdPrice(price, 0)}`)}</text>
+    <rect x="${spotPillX.toFixed(1)}" y="528" width="${spotPillW}" height="22" rx="3" fill="#141413"/>
+    <text x="${(spotPillX + spotPillW / 2).toFixed(1)}" y="543" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#FAF8F5">${escapeXml(`SOL ${formatUsdPrice(price, 0)}`)}</text>
   </g>
 
-  <!-- Right Panel: Cross-Asset Drawdown & Validation -->
+  <!-- Right Panel: Cross-Asset Corporate PnL & Validation -->
   <rect x="776" y="282" width="368" height="278" rx="4" fill="#FFFFFF" stroke="#E5E0D8" stroke-width="1"/>
-  <text x="796" y="308" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="700" fill="#141413">Cross-Asset Corporate Drawdown</text>
+  <text x="796" y="308" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="700" fill="#141413">Cross-Asset Corporate PnL</text>
   <g>
     ${crossSvg}
   </g>
