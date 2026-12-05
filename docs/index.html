@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TreasuryWatch Sol — Corporate Solana Treasury Stress Test &amp; Data Observatory</title>
+  <meta name="description" content="The $1.05B Corporate Solana Treasury Stress Test: live interactive breakeven ladder, 148 SEC filing provenance ledger, Pure-Play DAT mNAV analysis, and embeddable editorial charts powered by CoinGecko Analyst &amp; Solana Mainnet RPC.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23FAF8F5'/%3E%3Crect x='6' y='6' width='52' height='5' fill='%23141413'/%3E%3Crect x='6' y='13' width='52' height='1.5' fill='%23D6CFC4'/%3E%3Ctext x='32' y='49' text-anchor='middle' font-family='Georgia,serif' font-size='34' font-weight='700' fill='%23B91C1C'%3ET%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Embed-Only Mount (populated only when ?embed=card|ladder|mnav is active) -->
+  <div id="embed-root" class="tw-embed-root" hidden></div>
+
+  <!-- Full Editorial Observatory -->
+  <div id="app-shell" class="tw-page">
+    <header class="tw-masthead">
+      <div class="tw-masthead-top">
+        <div class="tw-dateline">
+          <span class="tw-kicker">DATA OBSERVATORY</span>
+          <span class="tw-sep" aria-hidden="true">·</span>
+          <span id="dateline-meta">CoinGecko Analyst API &amp; Solana Mainnet RPC</span>
+        </div>
+        <div class="tw-masthead-actions">
+          <span id="data-mode-badge" class="tw-badge tw-badge-neutral">Snapshot Ready</span>
+          <button id="open-share-btn" type="button" class="tw-btn tw-btn-primary">Embed &amp; Share</button>
+        </div>
+      </div>
+
+      <div class="tw-masthead-brand">
+        <div class="tw-brand-title">TreasuryWatch Sol</div>
+        <div class="tw-brand-edition">Corporate Solana Treasury Stress Test &amp; Filing Ledger</div>
+      </div>
+
+      <h1 id="hero-headline" class="tw-hero-headline">
+        The $1.05B Corporate Solana Treasury Stress Test
+      </h1>
+      <p id="hero-deck" class="tw-hero-deck">
+        Auditing all 24 public Solana treasury companies across 148 dated filings, live pure-play equity mNAV discounts, and Solana Mainnet staking yields.
+      </p>
+    </header>
+
+    <!-- Interactive Stress-Test Control Desk -->
+    <section class="tw-card tw-stress-desk" aria-label="Interactive SOL Stress-Test Controls">
+      <div class="tw-stress-header">
+        <div class="tw-stress-title-group">
+          <span class="tw-section-label">INTERACTIVE SCENARIO STRESS TEST</span>
+          <div class="tw-price-readout">
+            <span id="slider-price-display" class="tw-price-big tw-tabular">$55.94</span>
+            <span id="slider-delta-badge" class="tw-badge tw-badge-neutral tw-tabular">Live Spot</span>
+          </div>
+        </div>
+
+        <div class="tw-rpc-verifier">
+          <div class="tw-rpc-meta">
+            <span class="tw-section-label">LIVE SOLANA MAINNET STAKING</span>
+            <div id="rpc-status-text" class="tw-rpc-value tw-tabular">Epoch 1105 · 5.36% APY</div>
+          </div>
+          <button id="verify-rpc-btn" type="button" class="tw-btn tw-btn-secondary">
+            Verify Live Epoch &amp; Staking APY
+          </button>
+        </div>
+      </div>
+
+      <div class="tw-slider-row">
+        <label for="sol-price-slider" class="tw-sr-only">Simulated SOL Price in USD</label>
+        <span class="tw-slider-bound tw-tabular">$20</span>
+        <input id="sol-price-slider" class="tw-slider" type="range" min="20" max="300" step="1" value="56">
+        <span class="tw-slider-bound tw-tabular">$300</span>
+      </div>
+
+      <div class="tw-scenario-pills" role="group" aria-label="Preset SOL price scenarios">
+        <button type="button" class="tw-pill" data-scenario="crash">-$40% Crash</button>
+        <button type="button" class="tw-pill tw-pill-active" data-scenario="spot">Live Spot</button>
+        <button type="button" class="tw-pill" data-scenario="rebound">$120 Rebound</button>
+        <button type="button" class="tw-pill" data-scenario="avg">$185 Avg Cost</button>
+        <button type="button" class="tw-pill" data-scenario="peak">$250 Peak</button>
+      </div>
+    </section>
+
+    <!-- 4 High-Impact Editorial KPIs -->
+    <section class="tw-kpi-grid" aria-label="Aggregate Corporate Treasury Metrics">
+      <article class="tw-card tw-kpi-card">
+        <div class="tw-kpi-label">CORPORATE SOL TREASURY VALUE</div>
+        <div id="kpi-value" class="tw-kpi-num tw-tabular">$1.05B</div>
+        <div id="kpi-value-sub" class="tw-kpi-sub">18.82M SOL · vs $3.47B cost basis</div>
+      </article>
+      <article class="tw-card tw-kpi-card">
+        <div class="tw-kpi-label">AGGREGATE UNREALIZED PNL</div>
+        <div id="kpi-pnl" class="tw-kpi-num tw-tabular tw-text-crimson">-$2.42B</div>
+        <div id="kpi-pnl-sub" class="tw-kpi-sub">-69.7% · 22 of 22 active underwater</div>
+      </article>
+      <article class="tw-card tw-kpi-card">
+        <div class="tw-kpi-label">PURE-PLAY US DAT mNAV</div>
+        <div id="kpi-mnav" class="tw-kpi-num tw-tabular tw-text-amber">0.50×</div>
+        <div id="kpi-mnav-sub" class="tw-kpi-sub">$456.9M equity mCap / $915.8M SOL</div>
+      </article>
+      <article class="tw-card tw-kpi-card">
+        <div class="tw-kpi-label">STAKING-ONLY BREAKEVEN</div>
+        <div id="kpi-staking" class="tw-kpi-num tw-tabular">22.8 yrs</div>
+        <div id="kpi-staking-sub" class="tw-kpi-sub">At 5.36% APY · 1Y touch odds: 4.9%</div>
+      </article>
+    </section>
+
+    <!-- Three-Column Editorial Insights Strip ("What the numbers mean") -->
+    <section class="tw-insights-grid" aria-label="Key Editorial Findings">
+      <article class="tw-insight-box">
+        <div class="tw-insight-num">FINDING I · LATE-CYCLE CONCENTRATION</div>
+        <h2 class="tw-insight-title">77% of Corporate SOL Was Bought Above $150</h2>
+        <p id="insight-wave-text" class="tw-insight-body">
+          Loading accumulation statistics from 148 dated filings…
+        </p>
+      </article>
+      <article class="tw-insight-box">
+        <div class="tw-insight-num">FINDING II · THE EQUITY DOUBLE DISCOUNT</div>
+        <h2 class="tw-insight-title">Pure-Play DATs Price SOL at 50 Cents on the Dollar</h2>
+        <p id="insight-mnav-text" class="tw-insight-body">
+          Loading pure-play US DAT mNAV valuation spread…
+        </p>
+      </article>
+      <article class="tw-insight-box">
+        <div class="tw-insight-num">FINDING III · REALIZED EXITS</div>
+        <h2 class="tw-insight-title">One Capitulation, One Clean Profitable Exit</h2>
+        <p id="insight-exit-text" class="tw-insight-body">
+          Loading exited treasury case studies (SKYA.US &amp; 3825.T)…
+        </p>
+      </article>
+    </section>
+
+    <!-- Chart 1: Corporate Breakeven Ladder -->
+    <section class="tw-card tw-chart-section" aria-labelledby="ladder-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">FIGURE 1 · BREAKEVEN LADDER</span>
+          <h2 id="ladder-heading" class="tw-section-title">Every Tracked Corporate Cost Basis vs. Scenario SOL Price</h2>
+          <p id="ladder-caption" class="tw-section-desc">
+            All 22 active SOL treasury companies ranked from lowest ($109) to highest ($233) average entry cost. Drag the vertical SOL price line or click any company row to inspect its dated SEC filings.
+          </p>
+        </div>
+        <button type="button" class="tw-btn tw-btn-ghost tw-embed-shortcut" data-embed-preset="ladder">Embed Chart</button>
+      </div>
+      <div id="chart-ladder" class="tw-chart-host"></div>
+    </section>
+
+    <!-- Chart 2: Corporate Accumulation Wave vs Historical SOL Price -->
+    <section class="tw-card tw-chart-section" aria-labelledby="accum-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">FIGURE 2 · ACCUMULATION TIMING</span>
+          <h2 id="accum-heading" class="tw-section-title">148 Corporate Filings Overlaid on SOL Price History</h2>
+          <p class="tw-section-desc">
+            Bubble area scales with SOL transacted. Corporate buying surged during the Q3 2025 DAT wave at $150–$232/SOL, leaving the cohort stranded above today's market.
+          </p>
+        </div>
+        <div class="tw-toggle-group" role="group" aria-label="Accumulation chart timeframe">
+          <button id="accum-mode-all" type="button" class="tw-pill tw-pill-sm tw-pill-active">Full Wave (148)</button>
+          <button id="accum-mode-180d" type="button" class="tw-pill tw-pill-sm">Last 180d</button>
+        </div>
+      </div>
+      <div id="chart-accumulation" class="tw-chart-host"></div>
+    </section>
+
+    <!-- Chart 3: Pure-Play mNAV & Cross-Asset Corporate Drawdown -->
+    <section class="tw-card tw-chart-section" aria-labelledby="mnav-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">FIGURE 3 · VALUATION &amp; CROSS-ASSET BENCHMARKS</span>
+          <h2 id="mnav-heading" class="tw-section-title">Pure-Play DAT mNAV Discounts &amp; SOL vs. ETH vs. BTC Drawdown</h2>
+          <p class="tw-section-desc">
+            Implied mNAV holds current US equity market cap fixed while repricing SOL NAV at the scenario price. Cross-asset bars contrast SOL corporate treasuries against CoinGecko's disclosed ETH and BTC cohorts.
+          </p>
+        </div>
+        <button type="button" class="tw-btn tw-btn-ghost tw-embed-shortcut" data-embed-preset="mnav">Embed Chart</button>
+      </div>
+      <div id="chart-mnav" class="tw-chart-host"></div>
+    </section>
+
+    <!-- Quantitative Recovery Model: 5-Day Block Bootstrap -->
+    <section class="tw-card tw-bootstrap-section" aria-labelledby="bootstrap-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">FIGURE 4 · EMPIRICAL BLOCK-BOOTSTRAP RECOVERY MODEL</span>
+          <h2 id="bootstrap-heading" class="tw-section-title">365-Day Breakeven Probabilities from Actual SOL Volatility</h2>
+          <p id="bootstrap-caption" class="tw-section-desc">
+            1,500 seeded paths resampled in 5-day blocks from CoinGecko's actual 365-day SOL daily log-returns (preserving fat tails and volatility clustering).
+          </p>
+        </div>
+        <div class="tw-toggle-group" role="group" aria-label="Bootstrap drift assumption">
+          <button id="boot-mode-neutral" type="button" class="tw-pill tw-pill-sm tw-pill-active">Drift-Neutral Vol</button>
+          <button id="boot-mode-raw" type="button" class="tw-pill tw-pill-sm">Trailing 1Y Drift</button>
+        </div>
+      </div>
+
+      <div id="bootstrap-summary-bar" class="tw-boot-summary"></div>
+
+      <div class="tw-table-scroll">
+        <table class="tw-table" aria-label="Bootstrap recovery probabilities by corporate breakeven threshold">
+          <thead>
+            <tr>
+              <th>Benchmark Threshold</th>
+              <th class="tw-num">Target Price</th>
+              <th class="tw-num">Rally Needed</th>
+              <th class="tw-num">1Y Touch Odds</th>
+              <th class="tw-num">1Y Finish Above</th>
+              <th class="tw-num">Staking-Only Horizon</th>
+            </tr>
+          </thead>
+          <tbody id="bootstrap-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Full 24-Company Interactive Risk Ledger + Filing Provenance Inspector -->
+    <section class="tw-card tw-ledger-section" aria-labelledby="ledger-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">COMPLETE CORPORATE LEDGER · 24 PUBLIC COMPANIES</span>
+          <h2 id="ledger-heading" class="tw-section-title">Treasury Stress Scores, Implied mNAV &amp; SEC Filing Provenance</h2>
+          <p class="tw-section-desc">
+            Filter by corporate cohort or basis source, sort by any risk metric, and click any row to inspect its chronological SEC EDGAR / wire filings and stress-score decomposition.
+          </p>
+        </div>
+        <span id="ledger-count-badge" class="tw-badge tw-badge-neutral tw-tabular">24 of 24 shown</span>
+      </div>
+
+      <div class="tw-ledger-controls">
+        <div class="tw-filter-pills" role="group" aria-label="Filter companies by cohort">
+          <button type="button" class="tw-pill tw-pill-sm tw-pill-active" data-cohort="all">All 24</button>
+          <button type="button" class="tw-pill tw-pill-sm" data-cohort="Pure-Play DAT">Pure-Play DATs</button>
+          <button type="button" class="tw-pill tw-pill-sm" data-cohort="Operating Crypto Firm">Operating Firms</button>
+          <button type="button" class="tw-pill tw-pill-sm" data-cohort="disclosed">Disclosed Only</button>
+          <button type="button" class="tw-pill tw-pill-sm" data-cohort="reconstructed">Reconstructed Only</button>
+          <button type="button" class="tw-pill tw-pill-sm" data-cohort="Exited (0 SOL)">Exited (0 SOL)</button>
+        </div>
+
+        <div class="tw-search-sort">
+          <label for="company-search" class="tw-sr-only">Search company or ticker</label>
+          <input id="company-search" class="tw-input" type="search" placeholder="Search ticker, name, country…">
+          <label for="company-sort" class="tw-sr-only">Sort ledger</label>
+          <select id="company-sort" class="tw-select">
+            <option value="holdings_desc">Sort: Holdings (High → Low)</option>
+            <option value="stress_desc">Sort: Stress Score (High → Low)</option>
+            <option value="avg_cost_desc">Sort: Avg Cost (High → Low)</option>
+            <option value="avg_cost_asc">Sort: Avg Cost (Low → High)</option>
+            <option value="mnav_asc">Sort: Implied mNAV (Low → High)</option>
+            <option value="pnl_asc">Sort: Unrealized PnL % (Worst First)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tw-table-scroll">
+        <table class="tw-table tw-ledger-table" aria-label="24 Public Solana Treasury Companies Risk Table">
+          <thead>
+            <tr>
+              <th>Company / Ticker</th>
+              <th>Cohort &amp; Basis</th>
+              <th class="tw-num">Holdings (SOL)</th>
+              <th class="tw-num">Avg Cost</th>
+              <th class="tw-num">Treasury Value</th>
+              <th class="tw-num">Unrealized PnL</th>
+              <th class="tw-num">Implied mNAV</th>
+              <th class="tw-num">Staking BE</th>
+              <th class="tw-num">Stress</th>
+              <th>Filings</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-table-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Expandable Filing Provenance Inspector -->
+      <div id="provenance-inspector" class="tw-inspector" hidden>
+        <div class="tw-inspector-head">
+          <div>
+            <span class="tw-section-label">FILING PROVENANCE &amp; STRESS DECOMPOSITION</span>
+            <h3 id="inspector-title" class="tw-inspector-title">Select a company</h3>
+            <p id="inspector-meta" class="tw-inspector-meta"></p>
+          </div>
+          <button id="close-inspector-btn" type="button" class="tw-btn tw-btn-ghost">Close</button>
+        </div>
+        <div id="inspector-stress-grid" class="tw-inspector-cards"></div>
+        <div class="tw-table-scroll">
+          <table class="tw-table tw-tx-table" aria-label="Chronological corporate SOL transactions">
+            <thead>
+              <tr>
+                <th>Date (UTC)</th>
+                <th>Type</th>
+                <th class="tw-num">Net SOL Change</th>
+                <th class="tw-num">Post-Tx Balance</th>
+                <th class="tw-num">Unit Price</th>
+                <th class="tw-num">Implied USD</th>
+                <th>Price Basis</th>
+                <th>Primary Filing</th>
+              </tr>
+            </thead>
+            <tbody id="inspector-tx-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8-Company Reconstruction Validation Table -->
+    <section class="tw-card tw-validation-section" aria-labelledby="validation-heading">
+      <div class="tw-section-head">
+        <div>
+          <span class="tw-section-label">METHODOLOGY &amp; OUT-OF-SAMPLE VALIDATION</span>
+          <h2 id="validation-heading" class="tw-section-title">Filing Reconstruction Accuracy Verified Against 8 Disclosed Treasuries</h2>
+          <p id="validation-summary-desc" class="tw-section-desc">
+            14 of 22 active SOL treasuries do not publish an aggregate cost basis on CoinGecko. We reconstruct weighted-average cost chronologically from dated SEC/wire filings matched to CoinGecko historical daily closes, then benchmark our algorithm against all 8 firms that DO disclose official entry values.
+          </p>
+        </div>
+        <span id="validation-median-badge" class="tw-badge tw-badge-emerald tw-tabular">1.22% Median Error</span>
+      </div>
+
+      <div class="tw-table-scroll">
+        <table class="tw-table" aria-label="8-company cost-basis reconstruction validation table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th class="tw-num">Filings</th>
+              <th class="tw-num">Official Disclosed Cost</th>
+              <th class="tw-num">Reconstructed Cost</th>
+              <th class="tw-num">Dollar Variance</th>
+              <th class="tw-num">Abs Error %</th>
+            </tr>
+          </thead>
+          <tbody id="validation-table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="tw-methodology-footnotes">
+        <p><strong>Stress Score Formula (0–100):</strong> Transparent 3-pillar sum: <em>Underwater Depth</em> (0–40 pts, saturating at -85% drawdown) + <em>Pure-Play mNAV Discount &amp; Balance-Sheet Concentration</em> (0–30 pts, reflecting observed equity discount below 1.00× NAV modulated by underwater severity) + <em>Rally &amp; Staking Horizon</em> (0–30 pts, combining +300% rally difficulty and 25-year staking horizon).</p>
+        <p><strong>Staking Breakeven Formula:</strong> <code>years = ln(avg_cost / sol_price) / ln(1 + apy)</code> when underwater; <code>0</code> when profitable. Assumes 100% of holdings are staked at gross native inflation APY before validator commissions or tax drag.</p>
+      </div>
+    </section>
+
+    <footer class="tw-footer">
+      <div class="tw-footer-left">
+        <strong>TreasuryWatch Sol</strong> — Independent open-source Solana corporate treasury observatory. Zero tracking, zero third-party scripts.
+      </div>
+      <div class="tw-footer-right">
+        Data: CoinGecko Analyst API · Solana Mainnet RPC · StockAnalysis / SEC Filings · MIT License
+      </div>
+    </footer>
+  </div>
+
+  <!-- Embed & Share Drawer Modal -->
+  <div id="share-modal-backdrop" class="tw-modal-backdrop" hidden>
+    <div class="tw-modal" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+      <div class="tw-modal-head">
+        <div>
+          <span class="tw-section-label">PUBLICATION &amp; EMBED TOOLKIT</span>
+          <h2 id="share-modal-title" class="tw-section-title">Share Live Stress Test or Embed on Substack / Blogs</h2>
+        </div>
+        <button id="close-share-btn" type="button" class="tw-btn tw-btn-ghost">Close</button>
+      </div>
+
+      <div class="tw-modal-body">
+        <div class="tw-share-preview-box">
+          <img id="share-card-preview" class="tw-share-preview-img" alt="1200x630 TreasuryWatch Sol editorial summary card preview">
+          <div class="tw-share-actions-row">
+            <button id="download-svg-btn" type="button" class="tw-btn tw-btn-primary">Download 1200×630 Share Card (.svg)</button>
+            <button id="copy-iframe-btn" type="button" class="tw-btn tw-btn-secondary">Copy &lt;iframe&gt; Embed</button>
+            <button id="copy-substack-btn" type="button" class="tw-btn tw-btn-secondary">Copy Substack Weekly Note</button>
+            <button id="copy-xthread-btn" type="button" class="tw-btn tw-btn-secondary">Copy X Thread</button>
+          </div>
+          <div id="share-feedback" class="tw-share-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="tw-embed-config">
+          <div class="tw-embed-config-head">
+            <label for="embed-widget-select" class="tw-section-label">LIVE IFRAME WIDGET PRESET</label>
+            <select id="embed-widget-select" class="tw-select tw-select-sm">
+              <option value="ladder">Breakeven Ladder (?embed=ladder)</option>
+              <option value="card">Executive KPI Card (?embed=card)</option>
+              <option value="mnav">Pure-Play mNAV &amp; Cross-Asset (?embed=mnav)</option>
+            </select>
+          </div>
+          <textarea id="embed-code-box" class="tw-textarea tw-mono" rows="2" readonly aria-label="Iframe embed HTML code"></textarea>
+        </div>
+
+        <div class="tw-editorial-copy-grid">
+          <div class="tw-copy-panel">
+            <label for="substack-note-box" class="tw-section-label">SUBSTACK / WEEKLY RESEARCH NOTE (LIVE SCENARIO)</label>
+            <textarea id="substack-note-box" class="tw-textarea" rows="8" readonly></textarea>
+          </div>
+          <div class="tw-copy-panel">
+            <label for="x-thread-box" class="tw-section-label">X / TWITTER 6-POST THREAD (LIVE SCENARIO)</label>
+            <textarea id="x-thread-box" class="tw-textarea" rows="8" readonly></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

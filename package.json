@@ -1,0 +1,26 @@
+{
+  "name": "treasurywatch-sol",
+  "version": "1.0.0",
+  "description": "The $1.05B Corporate Solana Treasury Stress Test & Live Embeddable Data Observatory",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/treasurywatch.test.mjs",
+    "test:e2e": "node tests/e2e_chrome.mjs"
+  },
+  "keywords": [
+    "solana",
+    "coingecko",
+    "treasury",
+    "dat",
+    "mnav",
+    "data-journalism",
+    "analytics"
+  ],
+  "author": "Jeffrey Graham",
+  "license": "MIT"
+}
