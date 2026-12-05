@@ -112,6 +112,12 @@ class CdpSession {
         for (const fn of handlers) fn(msg.params);
       }
     });
+    this.ws.addEventListener("close", () => {
+      for (const [id, { reject }] of this.pending.entries()) {
+        this.pending.delete(id);
+        reject(new Error(`CDP WebSocket closed while waiting for request #${id}`));
+      }
+    });
   }
 
   on(method, fn) {
@@ -119,10 +125,25 @@ class CdpSession {
     this.listeners.get(method).push(fn);
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, timeoutMs = 15_000) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error(`CDP timeout (${timeoutMs}ms) on ${method}`));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -622,9 +643,15 @@ export async function runChromeE2E({ saveScreenshots = false } = {}) {
   } finally {
     if (cdp) cdp.close();
     await terminateProcess(chromeProc);
+    appServer.closeAllConnections?.();
+    subpathServer.closeAllConnections?.();
     await new Promise((r) => appServer.close(r));
     await new Promise((r) => subpathServer.close(r));
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // ignore residual temp files from exiting Chrome subprocesses
+    }
   }
 }
 
