@@ -4,7 +4,7 @@ node_modules/
 .env
 .env.*
 artifacts/
-screenshots/
+/screenshots/
 tmp/
 __pycache__/
 *.pyc

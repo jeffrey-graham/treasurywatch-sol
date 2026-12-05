@@ -2,9 +2,21 @@
 
 **The `$1.05B` Corporate Solana Treasury Stress Test & Live Embeddable Data Observatory**
 
+- **Live Interactive Observatory (GitHub Pages):** https://jeffrey-graham.github.io/treasurywatch-sol/
+- **Live Embeddable Writer Widgets:** [Breakeven Ladder](https://jeffrey-graham.github.io/treasurywatch-sol/?embed=ladder) · [Stress KPI Card](https://jeffrey-graham.github.io/treasurywatch-sol/?embed=card) · [Pure-Play mNAV & Cross-Asset](https://jeffrey-graham.github.io/treasurywatch-sol/?embed=mnav)
+- **Track:** CoinGecko × Superteam `Long Tail` — **Analytics, Data & Media**
+
 An independent, zero-dependency editorial data observatory auditing all **24 public Solana treasury companies** (`22` active + `2` exited) across **148 dated SEC/wire filings**, live pure-play equity **mNAV discounts**, **Solana Mainnet RPC staking economics**, and **stationary 5-day block-bootstrap recovery odds**.
 
-Built for the **CoinGecko × Superteam Long Tail — Analytics, Data & Media** track.
+## Screenshots
+
+| Editorial Observatory & Interactive SOL Stress-Test Slider | 148-Filing Accumulation Wave & Pure-Play DAT mNAV Inversion |
+| --- | --- |
+| ![TreasuryWatch Sol Hero & KPIs](docs/screenshots/desktop-1440x900.png) | ![148 Corporate Filings & mNAV Inversion](docs/screenshots/desktop-charts-2-3.png) |
+
+| Filing Provenance Inspector & 8-Company Validation (`1.22%` Error) | Embeddable Breakeven Ladder & Share Toolkit |
+| --- | --- |
+| ![FWDI Filing Provenance & Out-of-Sample Validation](docs/screenshots/desktop-inspector-validation.png) | ![Embed & Share Writer Toolkit](docs/screenshots/desktop-share-modal.png) |
 
 ---
 
